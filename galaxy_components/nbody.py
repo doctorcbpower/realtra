@@ -19,13 +19,14 @@ Velocity anisotropy (per component, in the parameter file):
   * ``raniso_comp = r_a / rs`` -- Osipkov-Merritt, beta(r) = r^2/(r^2 + r_a^2): isotropic in
     the centre, radially biased outside.  f depends on Q = E - L^2/(2 r_a^2) and is found by
     the same Eddington inversion applied to rho_Q = (1 + r^2/r_a^2) rho.
-  * ``beta_comp = beta`` -- constant beta in (-1/2, 1/2], radial or tangential:
+  * ``beta_comp = beta`` -- constant beta in [-1/2, 1/2], radial or tangential:
     f(E, L) = L^(-2 beta) g(E), with g from a generalised Abel inversion of r^(2 beta) rho,
 
         g(E) = [K Gamma(a) Gamma(g)]^-1 int_0^E (d^2 R/dPsi^2) (E-Psi)^(g-1) dPsi,
         R = r^(2 beta) rho,  a = 3/2 - beta,  g = 1/2 + beta,  K = 2 pi 2^(1/2-beta) sqrt(pi) G(1-beta)/G(3/2-beta)
 
-    (beta = 0 reduces to Eddington's formula).  Surface terms at Psi = 0 are dropped for the
+    (beta = 0 reduces to Eddington's formula; at beta = -1/2, g = 0, the kernel (E-Psi)^(g-1)/Gamma(g) is a delta
+    function and g(E) = R''(E) / (K Gamma(a)) needs no integral).  Surface terms at Psi = 0 are dropped for the
     constant-beta model; they vanish for a tapered or r^-3 halo.
   At most one of the two may be set per component; both zero is the isotropic model.
 
@@ -344,9 +345,9 @@ def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
             aniso.append(ra * rs)
             rho_eff[i] = rhotab[i] * (1.0 + (rtab / (ra * rs)) ** 2)
         elif beta != 0:
-            if not -0.5 < beta <= 0.5:
+            if not -0.5 <= beta <= 0.5:
                 raise ValueError(f"beta_comp[{i}] = {beta}: the constant-beta inversion is implemented for "
-                                 "-1/2 < beta <= 1/2 (a cusp rho ~ r^-1 cannot be more radial than beta = 1/2)")
+                                 "-1/2 <= beta <= 1/2 (a cusp rho ~ r^-1 cannot be more radial than beta = 1/2)")
             kinds.append("beta")
             aniso.append(float(beta))
             rho_eff[i] = rhotab[i] * rtab ** (2 * beta)
@@ -404,7 +405,11 @@ def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
             raw = raw + b_code / np.sqrt(8.0) / PI ** 2 / np.sqrt(etab)
         else:
             beta = aniso[i]
-            raw = beta_prefactor(beta) * _abel_integral(etab, pasc, drhopsi[i][::-1], 0.5 + beta)
+            if beta == -0.5:        # g = 0: the Abel kernel is a delta function, so f(E) is the second derivative itself
+                K = 2 * PI * np.sqrt(PI) * Gamma(1.5) / Gamma(2.0) * 2.0
+                raw = np.interp(etab, pasc, drhopsi[i][::-1]) / (K * Gamma(2.0))
+            else:
+                raw = beta_prefactor(beta) * _abel_integral(etab, pasc, drhopsi[i][::-1], 0.5 + beta)
         # A negative f means the anisotropy is not realisable.  Tiny negative dips (numerical noise in the
         # second derivative, at energies that carry no mass) are harmless, so judge by the effect on the
         # density: refuse only if dropping f- would change rho by > 0.1 %.

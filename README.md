@@ -38,7 +38,7 @@ Python ≥ 3.11. From a clone of this repository:
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]"        # numpy>=2, scipy>=1.12, h5py (+ pytest, f90nml); editable, so edits take effect
-pytest -q                       # 161 tests (one needs jupyter), ~2 min
+pytest -q                       # 162 tests (one needs jupyter), ~2 min
 galaxy-components --help        # console script (also: python -m galaxy_components ...)
 ```
 The only required dependencies are `numpy`, `scipy` and `h5py`; `f90nml` is optional and only needed to read legacy Fortran
@@ -198,7 +198,7 @@ in `[nbody]` (at most one of the two for a component):
 | setting | model | β(r) | valid range |
 |---|---|---|---|
 | `raniso_comp = [r_a/r_s, …]` | Osipkov–Merritt, f = f(Q), Q = E − L²/2r_a² | r²/(r² + r_a²): isotropic centre, radial outskirts | β ≥ 0; for an NFW cusp r_a ≳ 0.5 r_s |
-| `beta_comp = [β, …]` | constant anisotropy, f = L^(−2β) g(E) | β at all radii, **radial or tangential** | −½ < β ≤ ½ (β = ½ is the radial limit of an r⁻¹ cusp); a cored profile cannot be radially biased |
+| `beta_comp = [β, …]` | constant anisotropy, f = L^(−2β) g(E) | β at all radii, **radial or tangential** | −½ ≤ β ≤ ½ (β = ½ is the radial limit of an r⁻¹ cusp; at β = −½ the inversion needs no integral); a cored profile cannot be radially biased |
 
 Both reuse the existing inversion on an effective density (ρ(1 + r²/r_a²) or r^(2β)ρ; for constant β the Abel kernel exponent
 becomes ½ + β) and are sampled exactly, in a local frame along r̂ (the isotropic path is unchanged bit for bit). A distribution function

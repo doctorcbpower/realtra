@@ -124,9 +124,9 @@ def test_generalised_abel_integral_reduces_to_the_eddington_kernel():
 
 @pytest.mark.parametrize("kw,fragment", [
     (dict(raniso_comp=[1.0, 0, 0, 0, 0], beta_comp=[0.2, 0, 0, 0, 0]), "not both"),
-    (dict(beta_comp=[0.6, 0, 0, 0, 0]), "-1/2 < beta <= 1/2"),
-    (dict(beta_comp=[-0.7, 0, 0, 0, 0]), "-1/2 < beta <= 1/2"),
-    (dict(beta_comp=[-0.5, 0, 0, 0, 0]), "-1/2 < beta <= 1/2"),
+    (dict(beta_comp=[0.6, 0, 0, 0, 0]), "-1/2 <= beta <= 1/2"),
+    (dict(beta_comp=[-0.7, 0, 0, 0, 0]), "-1/2 <= beta <= 1/2"),
+    (dict(beta_comp=[-0.51, 0, 0, 0, 0]), "-1/2 <= beta <= 1/2"),
     (dict(raniso_comp=[-1.0, 0, 0, 0, 0]), ">= 0"),
     (dict(raniso_comp=[0.05, 0, 0, 0, 0]), "not realisable"),         # far too radial for an NFW cusp
     (dict(form_comp=["burkert", "", "", "", ""], beta_comp=[0.3, 0, 0, 0, 0]), "not realisable"),   # a core cannot be radial
@@ -266,3 +266,18 @@ def test_energy_grid_argument_is_validated():
         nbody.build_nbody(p, verbose=False, egrid="cusp")
     with pytest.raises(ValueError, match="egrid"):
         nbody.build_nbody(p, verbose=False, egrid=np.linspace(1e9, 2e9, 50))                # outside the potential
+
+
+def test_beta_minus_one_half_is_the_limit_of_the_abel_inversion():
+    """At beta = -1/2 the Abel kernel is a delta function; f must be the beta -> -1/2 limit, with the same normalisation,
+    and the sampled halo must have beta = -1/2 (maximally tangential for f = L g(E))."""
+    p, nb = _nfw(300_000, beta_comp=[-0.5, 0, 0, 0, 0])
+    near = nbody.build_nbody(make(n=1000, beta_comp=[-0.49999, 0, 0, 0, 0]), verbose=False)
+    a, c = near.ftab[0], nb.ftab[0]
+    sel = (a > 1e-6 * a.max()) & (c > 0)
+    assert np.median(np.abs(c[sel] / a[sel] - 1)) < 2e-3
+    comps = nbody.sample_nbody(p, nb, np.random.default_rng(3), verbose=False)[0]
+    rs, edges = bins(nb, p)
+    _, beta, cnt = nbody.measure_beta(comps["pos"].astype(float), comps["vel"].astype(float), edges)
+    good = cnt > 10000
+    assert good.sum() >= 4 and np.all(np.abs(beta[good] - (-0.5)) < 0.04)
