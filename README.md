@@ -198,7 +198,7 @@ in `[nbody]` (at most one of the two for a component):
 | setting | model | β(r) | valid range |
 |---|---|---|---|
 | `raniso_comp = [r_a/r_s, …]` | Osipkov–Merritt, f = f(Q), Q = E − L²/2r_a² | r²/(r² + r_a²): isotropic centre, radial outskirts | β ≥ 0; for an NFW cusp r_a ≳ 0.5 r_s |
-| `beta_comp = [β, …]` | constant anisotropy, f = L^(−2β) g(E) | β at all radii, **radial or tangential** | −½ ≤ β ≤ ½ (β = ½ is the radial limit of an r⁻¹ cusp; at β = −½ the inversion needs no integral); a cored profile cannot be radially biased |
+| `beta_comp = [β, …]` | constant anisotropy, f = L^(−2β) g(E) | β at all radii, **radial or tangential** | −3/2 < β ≤ ½ (β = ½ is the radial limit of an r⁻¹ cusp; β < −½ needs a truncated halo, `istaper` with `rtrunc_comp` > 0); a cored profile cannot be radially biased |
 
 Both reuse the existing inversion on an effective density (ρ(1 + r²/r_a²) or r^(2β)ρ; for constant β the Abel kernel exponent
 becomes ½ + β) and are sampled exactly, in a local frame along r̂ (the isotropic path is unchanged bit for bit). A distribution function
@@ -395,6 +395,7 @@ out-of-bounds read in `fintrp` (`legacy/mk_gas_disc.f90`, `xp(0)`).
 | N-body potential interpolation | extrapolates from the wrong table segment | interpolates correctly |
 | N-body taper, several components | taper computed with the global NFW scale, so a component with another scale gets a discontinuous density and a negative f | each component's own scale (identical for one component with `rscale_comp = 1`) |
 | negative isotropic f | clipped silently | warning when it changes the density by > 1 % |
+| N-body taper, GalIC Hernquist halo | the inside of the taper is normalised to the mass within r200 but the tail to the total mass, so the density jumps down by ((1+x)/x)² = 21 % (c = 10) at rtrunc, f rings negative (isotropic warns; any anisotropy is refused) and the total mass differs from the untapered halo | one normalisation: continuous density, positive f, same mass |
 | isotropic velocity sampling | uniform velocity box, restart at a new radius after 1000 failures (depletes a cusp) | the exact sampler of the anisotropic path at β = 0 |
 | N-body velocity scale | `√(G·mass_comp(1)/r_scale)` | `√(G·mtot/r_scale)` (identical for NFW/Burkert) |
 | N-body energy grid | logarithmic in E: σ is 0.45× Jeans at r = 0.004 r_s in a cusp | one node per radial node (`egrid="log"` restores) |

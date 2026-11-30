@@ -19,14 +19,15 @@ Velocity anisotropy (per component, in the parameter file):
   * ``raniso_comp = r_a / rs`` -- Osipkov-Merritt, beta(r) = r^2/(r^2 + r_a^2): isotropic in
     the centre, radially biased outside.  f depends on Q = E - L^2/(2 r_a^2) and is found by
     the same Eddington inversion applied to rho_Q = (1 + r^2/r_a^2) rho.
-  * ``beta_comp = beta`` -- constant beta in [-1/2, 1/2], radial or tangential:
+  * ``beta_comp = beta`` -- constant beta in (-3/2, 1/2], radial or tangential (below -1/2 only for a truncated halo):
     f(E, L) = L^(-2 beta) g(E), with g from a generalised Abel inversion of r^(2 beta) rho,
 
         g(E) = [K Gamma(a) Gamma(g)]^-1 int_0^E (d^2 R/dPsi^2) (E-Psi)^(g-1) dPsi,
         R = r^(2 beta) rho,  a = 3/2 - beta,  g = 1/2 + beta,  K = 2 pi 2^(1/2-beta) sqrt(pi) G(1-beta)/G(3/2-beta)
 
     (beta = 0 reduces to Eddington's formula; at beta = -1/2, g = 0, the kernel (E-Psi)^(g-1)/Gamma(g) is a delta
-    function and g(E) = R''(E) / (K Gamma(a)) needs no integral).  Surface terms at Psi = 0 are dropped for the
+    function and g(E) = R''(E) / (K Gamma(a)) needs no integral; below it the integral is continued analytically with one
+    more derivative of R'', see ``beta_prefactor_below``).  Surface terms at Psi = 0 are dropped for the
     constant-beta model; they vanish for a tapered or r^-3 halo.
   At most one of the two may be set per component; both zero is the isotropic model.
 
@@ -80,6 +81,14 @@ def get_rho0(kind, mref, rref, rscale):
     if kind == "burkert":
         return mref / (np.log(1 + x * x) + 2 * np.log(1 + x) - 2 * np.arctan(x)) / PI / rscale ** 3
     raise NotImplementedError(f"profile {kind!r}")
+
+
+def rho_scale(kind, mass, rs, r200, galic=True):
+    """Scale density of the profile, with the same normalisation as ``rho_profile`` (the inside of the taper must match
+    the untapered profile; for a GalIC Hernquist halo ``mass`` is the total mass, not the mass inside r200)."""
+    if kind == "hernquist" and galic:
+        return mass / (2 * PI * rs ** 3)
+    return get_rho0(kind, mass, r200, rs)
 
 
 def mhenc(kind, r, mhalo, rs, c200, r200, galic=True):
@@ -211,6 +220,17 @@ def beta_prefactor(beta):
     return 1.0 / (K * Gamma(1.5 - beta) * Gamma(0.5 + beta))
 
 
+def beta_prefactor_below(beta):
+    """1 / (K Gamma(a) Gamma(g+1)) for -3/2 < beta < -1/2, where g = 1/2 + beta < 0.
+
+    I^g f = d/dE I^(g+1) f for -1 < g < 0, and d/dE I^(g+1) f = [f(0) E^g + int f'(Psi) (E-Psi)^g dPsi] / Gamma(g+1),
+    so g(E) uses the derivative of d^2 R/dPsi^2 with the kernel exponent g = 1/2 + beta + 1 - 1 (f(0) = 0 for the
+    tapered halos and r^-3 outskirts this is used for)."""
+    B = np.sqrt(PI) * Gamma(1 - beta) / Gamma(1.5 - beta)
+    K = 2 * PI * B * 2 ** (0.5 - beta)
+    return 1.0 / (K * Gamma(1.5 - beta) * Gamma(1.5 + beta))
+
+
 def clipping_effect(etab, f, expo, menc_row, ptab):
     """Largest fractional change of rho(Psi) if the negative part of f were dropped.
 
@@ -283,7 +303,7 @@ def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
     rho_comp = np.zeros(ncomp)
     rhotab = np.zeros((ncomp, NTAB))
     for i, k in enumerate(kinds):
-        rho_comp[i] = get_rho0(k, mass_comp[i], r200, rscale[i])
+        rho_comp[i] = rho_scale(k, mass_comp[i], rscale[i], r200)
         if p.istaper:
             # The Fortran taper_mass_profile runs before rscale_comp is applied and so uses the global
             # NFW scale rs = r200/c200 for the slope and density at the truncation radius.  For a
@@ -345,9 +365,13 @@ def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
             aniso.append(ra * rs)
             rho_eff[i] = rhotab[i] * (1.0 + (rtab / (ra * rs)) ** 2)
         elif beta != 0:
-            if not -0.5 <= beta <= 0.5:
+            if beta < -0.5 and not (p.istaper and p.rtrunc_comp[i] > 0):
+                raise ValueError(f"beta_comp[{i}] = {beta}: below -1/2 the inversion drops a surface term at Psi = 0 that "
+                                 "vanishes only if the density goes to zero at large radius, so the component must be "
+                                 "truncated (istaper = true and rtrunc_comp > 0)")
+            if not -1.5 < beta <= 0.5:
                 raise ValueError(f"beta_comp[{i}] = {beta}: the constant-beta inversion is implemented for "
-                                 "-1/2 <= beta <= 1/2 (a cusp rho ~ r^-1 cannot be more radial than beta = 1/2)")
+                                 "-3/2 < beta <= 1/2 (a cusp rho ~ r^-1 cannot be more radial than beta = 1/2)")
             kinds.append("beta")
             aniso.append(float(beta))
             rho_eff[i] = rhotab[i] * rtab ** (2 * beta)
@@ -408,6 +432,9 @@ def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
             if beta == -0.5:        # g = 0: the Abel kernel is a delta function, so f(E) is the second derivative itself
                 K = 2 * PI * np.sqrt(PI) * Gamma(1.5) / Gamma(2.0) * 2.0
                 raw = np.interp(etab, pasc, drhopsi[i][::-1]) / (K * Gamma(2.0))
+            elif beta < -0.5:       # g < 0: the integral is a fractional derivative; continue it by one more derivative
+                raw = beta_prefactor_below(beta) * _abel_integral(
+                    etab, pasc, np.gradient(drhopsi[i][::-1], pasc), 1.5 + beta)
             else:
                 raw = beta_prefactor(beta) * _abel_integral(etab, pasc, drhopsi[i][::-1], 0.5 + beta)
         # A negative f means the anisotropy is not realisable.  Tiny negative dips (numerical noise in the

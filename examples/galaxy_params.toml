@@ -40,7 +40,7 @@ rscale_comp = [1.0]       # scale radius in units of r200/c200
 rtrunc_comp = [1.5]       # truncation radius in units of r200 (the gas halo ends here too, with P = 0)
 # Velocity anisotropy (default isotropic); at most one of these per component:
 # raniso_comp = [2.0]     # Osipkov-Merritt radius in units of r200/c200 (radially biased outskirts)
-# beta_comp = [-0.3]      # constant beta in [-0.5, 0.5]; negative = tangential
+# beta_comp = [-0.3]      # constant beta in (-1.5, 0.5]; negative = tangential (< -0.5 needs a truncated halo)
 istaper = true
 
 [output]

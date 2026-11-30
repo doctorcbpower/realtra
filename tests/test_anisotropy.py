@@ -26,7 +26,8 @@ def models():
     out = {}
     for name, kw in {"iso": {}, "om": dict(raniso_comp=[2.0, 0, 0, 0, 0]),
                      "tangential": dict(beta_comp=[-0.3, 0, 0, 0, 0]),
-                     "radial": dict(beta_comp=[0.3, 0, 0, 0, 0])}.items():
+                     "radial": dict(beta_comp=[0.3, 0, 0, 0, 0]),
+                     "strong": dict(beta_comp=[-1.0, 0, 0, 0, 0])}.items():
         p = make(**kw)
         nb = nbody.build_nbody(p, verbose=False)
         c = nbody.sample_nbody(p, nb, np.random.default_rng(11), verbose=False)[0]
@@ -43,6 +44,7 @@ def bins(nb, p):
     ("om", lambda r, rs: r ** 2 / (r ** 2 + (2.0 * rs) ** 2)),
     ("tangential", lambda r, rs: np.full_like(r, -0.3)),
     ("radial", lambda r, rs: np.full_like(r, 0.3)),
+    ("strong", lambda r, rs: np.full_like(r, -1.0)),
     ("iso", lambda r, rs: np.zeros_like(r)),
 ])
 def test_measured_beta_matches_target(models, name, target):
@@ -54,7 +56,7 @@ def test_measured_beta_matches_target(models, name, target):
     assert np.max(np.abs(beta[good] - target(r[good], rs))) < 0.04
 
 
-@pytest.mark.parametrize("name", ["om", "tangential", "radial"])
+@pytest.mark.parametrize("name", ["om", "tangential", "radial", "strong"])
 def test_density_profile_is_unchanged_by_anisotropy(models, name):
     p, nb, c = models[name]
     r = np.linalg.norm(c["pos"].astype(float), axis=1)
@@ -62,7 +64,7 @@ def test_density_profile_is_unchanged_by_anisotropy(models, name):
         assert abs(c["mpart"] * (r < rr).sum() / np.interp(rr, nb.rtab, nb.menc_tab[0]) - 1) < 0.02
 
 
-@pytest.mark.parametrize("name", ["iso", "om", "tangential", "radial"])
+@pytest.mark.parametrize("name", ["iso", "om", "tangential", "radial", "strong"])
 def test_sampled_halo_obeys_the_jeans_equation(models, name):
     """d ln(nu s_r^2)/d ln r + 2 beta = -G M(<r)/(r s_r^2): the sample is an equilibrium, not just
     a set with the right second moments."""
@@ -124,9 +126,10 @@ def test_generalised_abel_integral_reduces_to_the_eddington_kernel():
 
 @pytest.mark.parametrize("kw,fragment", [
     (dict(raniso_comp=[1.0, 0, 0, 0, 0], beta_comp=[0.2, 0, 0, 0, 0]), "not both"),
-    (dict(beta_comp=[0.6, 0, 0, 0, 0]), "-1/2 <= beta <= 1/2"),
-    (dict(beta_comp=[-0.7, 0, 0, 0, 0]), "-1/2 <= beta <= 1/2"),
-    (dict(beta_comp=[-0.51, 0, 0, 0, 0]), "-1/2 <= beta <= 1/2"),
+    (dict(beta_comp=[0.6, 0, 0, 0, 0]), "-3/2 < beta <= 1/2"),
+    (dict(beta_comp=[-1.5, 0, 0, 0, 0]), "-3/2 < beta <= 1/2"),
+    (dict(beta_comp=[-2.0, 0, 0, 0, 0]), "-3/2 < beta <= 1/2"),
+    (dict(beta_comp=[-0.8, 0, 0, 0, 0], istaper=False), "must be truncated"),
     (dict(raniso_comp=[-1.0, 0, 0, 0, 0]), ">= 0"),
     (dict(raniso_comp=[0.05, 0, 0, 0, 0]), "not realisable"),         # far too radial for an NFW cusp
     (dict(form_comp=["burkert", "", "", "", ""], beta_comp=[0.3, 0, 0, 0, 0]), "not realisable"),   # a core cannot be radial
@@ -281,3 +284,64 @@ def test_beta_minus_one_half_is_the_limit_of_the_abel_inversion():
     _, beta, cnt = nbody.measure_beta(comps["pos"].astype(float), comps["vel"].astype(float), edges)
     good = cnt > 10000
     assert good.sum() >= 4 and np.all(np.abs(beta[good] - (-0.5)) < 0.04)
+
+
+def test_beta_below_minus_one_half_continues_the_inversion():
+    """The fractional-derivative branch joins the delta-function result at -1/2 with the same normalisation."""
+    ref = nbody.build_nbody(make(n=1000, beta_comp=[-0.5, 0, 0, 0, 0]), verbose=False).ftab[0]
+    sel = ref > 1e-6 * ref.max()
+    for b, tol in ((-0.49999, 2e-3), (-0.50001, 1e-2)):
+        f = nbody.build_nbody(make(n=1000, beta_comp=[b, 0, 0, 0, 0]), verbose=False).ftab[0]
+        assert np.max(np.abs(f[sel] / ref[sel] - 1)) < tol
+
+
+# ---------------------------------------------------------------- Hernquist taper: normalisation and anisotropy
+@pytest.mark.parametrize("kind", ["nfw", "hernquist", "burkert"])
+def test_taper_density_is_continuous_at_the_truncation_radius(kind):
+    """The inside of the taper must have the normalisation the outside amplitude is built from.  For a GalIC
+    Hernquist halo (mass = total mass) it used the virial-mass normalisation, 21 % higher at c = 10, so the
+    density jumped down at rtrunc and the distribution function rang negative for every anisotropy."""
+    r200, c200, mass = 200.0, 10.0, 100.0
+    rs, rt = r200 / c200, 1.5 * r200
+    rho_s = nbody.rho_scale(kind, mass, rs, r200)
+    sl = nbody.slope(kind, rt, rs)
+    rstar = -rt / (2.0 + sl)
+    rhostar = nbody.rho_profile(kind, rt, mass, rs, r200, galic=True) * np.exp(-2.0 - sl)
+    below = nbody.rho_trunc(kind, np.array([rt * (1 - 1e-9)]), rs, rho_s, rt, rstar, rhostar)[0]
+    above = nbody.rho_trunc(kind, np.array([rt * (1 + 1e-9)]), rs, rho_s, rt, rstar, rhostar)[0]
+    assert below == pytest.approx(above, rel=1e-6)
+    assert below == pytest.approx(float(nbody.rho_profile(kind, rt, mass, rs, r200, galic=True)), rel=1e-9)
+
+
+def test_tapered_hernquist_has_a_positive_distribution_function_for_every_anisotropy():
+    import warnings
+    hq = dict(form_comp=["hernquist", "", "", "", ""])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                     # no 'negative isotropic distribution function' warning
+        nbody.build_nbody(make(n=1000, **hq), verbose=False)
+        for kw in (dict(beta_comp=[0.3, 0, 0, 0, 0]), dict(beta_comp=[-0.3, 0, 0, 0, 0]), dict(beta_comp=[-1.0, 0, 0, 0, 0]),
+                   dict(raniso_comp=[2.0, 0, 0, 0, 0]), dict(beta_comp=[-0.3, 0, 0, 0, 0], rscale_comp=[0.3, 0, 0, 0, 0])):
+            nbody.build_nbody(make(n=1000, **hq, **kw), verbose=False)
+
+
+def test_tapered_and_untapered_hernquist_have_the_same_mass():
+    hq = dict(form_comp=["hernquist", "", "", "", ""])
+    tapered = nbody.build_nbody(make(n=1000, **hq), verbose=False)
+    bare = nbody.build_nbody(make(n=1000, istaper=False, rtrunc_comp=[0.0, 0, 0, 0, 0], **hq), verbose=False)
+    r = 0.5 * tapered.r200
+    assert np.interp(r, tapered.rtab, tapered.menc_tab[0]) == pytest.approx(np.interp(r, bare.rtab, bare.menc_tab[0]), rel=1e-6)
+
+
+def test_tapered_hernquist_sample_has_the_requested_anisotropy_and_is_in_equilibrium():
+    p = make(n=200_000, form_comp=["hernquist", "", "", "", ""], beta_comp=[-0.3, 0, 0, 0, 0])
+    nb = nbody.build_nbody(p, verbose=False)
+    c = nbody.sample_nbody(p, nb, np.random.default_rng(6), verbose=False)[0]
+    rs = nb.r200 / p.c200
+    pos, vel = c["pos"].astype(float), c["vel"].astype(float)
+    edges = rs * np.logspace(np.log10(0.5), np.log10(6), 8)
+    _, beta, cnt = nbody.measure_beta(pos, vel, edges)
+    good = cnt > 5000
+    assert good.sum() >= 4 and np.all(np.abs(beta[good] + 0.3) < 0.04)
+    r = np.linalg.norm(pos, axis=1)
+    for rr in (0.1 * nb.r200, 0.4 * nb.r200, nb.r200):
+        assert abs(c["mpart"] * (r < rr).sum() / np.interp(rr, nb.rtab, nb.menc_tab[0]) - 1) < 0.02
