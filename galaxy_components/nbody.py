@@ -46,6 +46,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import gamma as Gamma
 
+from . import botbol
 from .constants import GGDT, PI, virial_mass, virial_radius
 from .model import GalaxyModel, build_model
 from .params import Params
@@ -263,6 +264,58 @@ class NBodyModel:
     aniso: tuple = ()       # per component: r_a [kpc] (om), beta (beta), 0 (iso)
 
 
+def _build_botbol(p, kinds, mass_comp, rscale, rtrunc, r200, m200, log):
+    """The tables of a halo defined by its distribution function (``botbol`` module).
+
+    One component, on its own: f is self-consistent only in the potential it generates.  ``fmass_comp * M200`` is the
+    mass inside r200 (inside the edge, if that is smaller) and ``rscale_comp`` is rs in units of r200/c200.  With
+    ``istaper`` the model is lowered so that it ends at ``rtrunc_comp * r200``."""
+    name = kinds[0]
+    problems = []
+    if p.ncomp != 1:
+        problems.append("another N-body component (ncomp must be 1)")
+    if any(p.raniso_comp[i] != 0 or p.beta_comp[i] != 0 for i in range(p.ncomp)):
+        problems.append("velocity anisotropy (raniso_comp / beta_comp: the distribution function is isotropic)")
+    if p.halo_feels_disc:
+        problems.append("a disc potential (halo_feels_disc)")
+    if p.mbh > 0:
+        problems.append("a black hole (mbh)")
+    if problems:
+        raise ValueError(f"form_comp {name!r} is a self-consistent halo on its own; it cannot be combined with "
+                         + " or ".join(problems))
+    mass, r_s = mass_comp[0], rscale[0]
+    if mass <= 0 or r_s <= 0:
+        raise ValueError(f"form_comp {name!r} needs fmass_comp > 0 and rscale_comp > 0")
+    rmin = 1e-4
+    truncated = bool(p.istaper)
+    if truncated:
+        sol = botbol.lowered(name, rtrunc[0] / r_s)
+        rmax = sol.x_edge * r_s
+    else:
+        sol = botbol.Solution(name, 0.0, xmax=1e4 / r_s)
+        rmax = sol.x_edge * r_s
+    rtab = np.exp(np.linspace(np.log(rmin), np.log(rmax), NTAB))
+    rtab[-1] = rmax
+    psi, m, rho = sol(np.minimum(rtab / r_s, sol.x_edge))
+    m_ref = float(sol(min(r200, rmax) / r_s)[1])                      # dimensionless mass inside r200
+    rho_s = mass / (r_s ** 3 * m_ref)
+    menc = (rho_s * r_s ** 3 * m)[None, :]
+    mtot, rscale1 = mass, r_s
+    kappa = botbol.Q * rho_s * r_s ** 3 / mtot                        # Psi in units of G mtot / rs per unit psi
+    ptab = kappa * (psi - sol.et)
+    ptab[-1] = max(ptab[-1], 0.0)
+    etab = ptab[::-1][1:].copy()
+    e = etab / kappa + sol.et
+    norm = botbol.FORMS[name][0] * np.sqrt(mtot / rho_s) * r_s ** -4.5       # f in the units of ftab
+    ftab = (norm * (botbol.shape(name, e) - botbol.shape(name, sol.et)))[None, :]
+    ftab[ftab < 0] = 0.0
+    log(f"component 1: {name}, rho_s = {rho_s:.5g}, rs = {r_s:.4g} kpc, "
+        + (f"lowered at e_t = {sol.et:.4g}, edge {rmax:.4g} kpc" if truncated else f"table to {rmax:.4g} kpc")
+        + f", mass {menc[0, -1]:.5g} (inside r200 {mass:.5g})")
+    return NBodyModel(rtab, menc[0].copy(), menc, ptab, etab, ftab, mass_comp, rscale, mtot,
+                      np.sqrt(GGDT * mtot / rscale1), r200, m200, ("iso",), (0.0,))
+
+
 def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
     """Potential, enclosed masses and distribution functions of the spherical components.
 
@@ -286,11 +339,15 @@ def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
 
     kinds = [p.form_comp[i] or "nfw" for i in range(ncomp)]
     for k in kinds:
-        if k not in PROFILES:
-            raise NotImplementedError(f"form_comp {k!r}: only nfw/hernquist/burkert are ported")
+        if k not in PROFILES and k not in botbol.FORMS:
+            raise NotImplementedError(f"form_comp {k!r}: choose from {', '.join(list(PROFILES) + list(botbol.FORMS))}")
     mass_comp = np.array([p.fmass_comp[i] * m200 for i in range(ncomp)])
     rscale = np.array([p.rscale_comp[i] * rs for i in range(ncomp)])
     rtrunc = np.array([p.rtrunc_comp[i] * r200 for i in range(ncomp)])
+    if any(k in botbol.FORMS for k in kinds):
+        if egrid is not None:
+            raise ValueError("egrid does not apply to the botbol forms: their distribution function is analytic")
+        return _build_botbol(p, kinds, mass_comp, rscale, rtrunc, r200, m200, log)
 
     lrmin, lrmax = -4.0 * np.log(10), 4.0 * np.log(10)
     ly = np.linspace(lrmin, lrmax, NTAB)

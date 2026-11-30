@@ -38,7 +38,7 @@ Python ≥ 3.11. From a clone of this repository:
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]"        # numpy>=2, scipy>=1.12, h5py (+ pytest, f90nml); editable, so edits take effect
-pytest -q                       # 162 tests (one needs jupyter), ~2 min
+pytest -q                       # 201 tests (one needs jupyter), ~3 min
 galaxy-components --help        # console script (also: python -m galaxy_components ...)
 ```
 The only required dependencies are `numpy`, `scipy` and `h5py`; `f90nml` is optional and only needed to read legacy Fortran
@@ -98,7 +98,7 @@ The legacy Fortran programs in [`legacy/`](legacy/) still need the namelist form
 | `[gas_disc]` | `temp`, `ndisc`, `sampling` | gas-disc temperature [K], particle count (0 = no gas disc), placement `"poisson"` (default) or `"sobol"` (quasi-random: about 3x less density shot noise, same distribution) |
 | `[gas_halo]` | `fbaryon`, `nhalo`, `rtrunc`, `form`, `v_radial` | baryon fraction, particles inside r200 (0 = no gas halo), sampling edge / r200 (set by `rtrunc_comp` when `istaper`), `"nfw"` or `"hernquist"` |
 | `[black_hole]` | `mbh` | central black-hole mass |
-| `[nbody]` | `ncomp`, `npart_comp`, `fmass_comp`, `form_comp`, `rscale_comp`, `rtrunc_comp`, `raniso_comp`, `beta_comp`, `istaper` | N-body components (`"nfw"`, `"hernquist"`, `"burkert"`); lists are per component, at most 5; `raniso_comp`/`beta_comp` set the velocity anisotropy ([below](#what-each-component-models)) |
+| `[nbody]` | `ncomp`, `npart_comp`, `fmass_comp`, `form_comp`, `rscale_comp`, `rtrunc_comp`, `raniso_comp`, `beta_comp`, `istaper` | N-body components (`"nfw"`, `"hernquist"`, `"burkert"`, or a [`"botbol1"`–`"botbol3"`](#what-each-component-models) halo on its own); lists are per component, at most 5; `raniso_comp`/`beta_comp` set the velocity anisotropy ([below](#what-each-component-models)) |
 | `[output]` | `disc_file`, `halo_file`, `nbody_file`, `snap_format` | output names; **only HDF5 (`snap_format = 3`) is written** |
 | `[model]` | `halo_type`, `galic`, `halo_core`, `halo_zero_edge`, `halo_feels_disc`, `nrbin`, `nzbin`, `log_zmin`, `log_zmax`, `snap_z` | options that replaced the Fortran `-D` compile flags, plus the newer ones |
 
@@ -216,6 +216,24 @@ gives σ/Jeans = 1.00 ± 0.01 from 0.003 kpc outwards at the same number of poin
 restores the Fortran grid, and `egrid` also takes an explicit increasing array. Isotropic components are sampled with the same exact
 sampler as the anisotropic ones (β = 0); the Fortran's uniform velocity box with a restart at a new radius after 1000 failed tries
 moved particles out of a cusp (29 % of the mass inside 0.5 kpc at 10⁶ particles, in the test halo).
+
+**Haloes from a distribution function** (`form_comp = ["botbol1"]`, `"botbol2"`, `"botbol3"`). The isotropic dark-matter halo of
+Botbol, Belokurov, Evans & Zeng (2026, preprint), fitted to 30 Milky Way-mass dark-matter-only Auriga haloes:
+f ∝ ε̂^ν (1 − ε̂)^(−μ) with ε̂ = E/Ψ(0) (form 1: μ = ν; form 2: free μ; form 3: form 1 times exp(−ε̂₀/ε̂); constants from their
+Table 3, Ψ(0) = 11.95 Gρ_s r_s²). The density follows from f and the potential from Poisson's equation
+(`galaxy_components.botbol`), so there is no Eddington inversion, energy grid or taper; f is positive and increases with binding
+energy. The solutions here reproduce the paper's cusp slopes (0.92, 0.84, 0.87) and its slopes at R200m (3.22, 3.14, 3.34).
+
+* Inputs: `rscale_comp` sets r_s in units of r200/c200, and ρ_s is chosen so that `fmass_comp` × M200 lies inside r200. Here
+  r200 is realtra's (200 × critical density); the paper quotes R200m (mean density).
+* With `istaper` the halo ends at `rtrunc_comp` × r200: the distribution function is **lowered** as in King models,
+  f(ε̂) − f(ε̂_t), and the density and potential solved again, so it is an exact equilibrium with the density falling continuously to
+  zero at the edge. This truncation is ours, not the paper's. The edge may lie inside r200 (then `fmass_comp` × M200 is the total
+  mass); the gas halo, if any, ends at the same radius (which must then exceed r200).
+* Without `istaper` the halo extends to the table edge (10⁴ kpc) and holds about twice M200 in total, so truncate it for simulations.
+* A halo of this kind is self-consistent on its own: a second N-body component, anisotropy, a black hole or `halo_feels_disc` are
+  refused. It is calibrated on isolated host-mass haloes, not on satellites or stripped subhaloes, and is isotropic, whereas the
+  simulated haloes have β ≈ 0.2 (their radial dispersions are 7–14 % above the model's).
 
 **Gas halo** (`halo`). Komatsu & Seljak (2001) polytropic gas, hydrostatic in the dark halo, with Γ matched at r200. With the
 default `consistent` mode the gas halo sits in the **same dark halo the disc and N-body parts use**; `--legacy` reproduces the
@@ -362,6 +380,7 @@ merge.write_merged("merger.hdf5", species, box)
 | `gas_disc` | `build_gas_disc`, `solve_rings` (any Φ), `sample_particles` |
 | `gas_halo` | `build_gas_halo`, `add_entropy_core(..., zero_edge=)`, `sample_gas_halo` |
 | `nbody` | `build_nbody`, `sample_nbody` |
+| `botbol` | haloes defined by their distribution function: `Solution`, `lowered`, `density`, `shape` |
 | `compound` | `truncate_disc`, `excise_halo` (disc ↔ halo pressure balance) |
 | `backgroundgrid` | `add_background_grid` (works on any particle arrays) |
 | `system` | `build_system`, `read_system` |
@@ -423,4 +442,5 @@ out-of-bounds read in `fintrp` (`legacy/mk_gas_disc.f90`, `xp(0)`).
 
 Komatsu & Seljak 2001, MNRAS 327, 1353 (gas halo) · Donnert 2013, arXiv:1311.7066 (finite-boundary gas, interface handling) ·
 Hernquist 1990 · Springel, Di Matteo & Hernquist 2005 · Yurin & Springel 2014, MNRAS 444, 62 (GalIC) · Freeman 1970 (exponential
-disc) · Weinberger, Springel & Pakmor 2020 (AREPO).
+disc) · Weinberger, Springel & Pakmor 2020 (AREPO) · Botbol, Belokurov, Evans & Zeng 2026, arXiv:2611.35205 (analytic halo
+distribution functions).
