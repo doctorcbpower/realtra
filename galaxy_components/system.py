@@ -17,9 +17,8 @@ import h5py
 import numpy as np
 
 from . import compound, gas_disc, gas_halo, nbody
-from .model import build_model
+from .model import build_model, full_disc
 from .params import Params, read_params
-from .potentials import ExponentialDisc
 
 
 @dataclass
@@ -63,7 +62,7 @@ def build_halo(p, nb=None, legacy_halo=False, halo_core=None, zero_edge=None):
     if p.halo_feels_disc and not legacy_halo:
         model = build_model(p, verbose=False)
         if model.mdisc > 0:
-            halo = gas_halo.adapt_to_disc(halo, ExponentialDisc(model.mdisc, model.rdisc), verbose=False)
+            halo = gas_halo.adapt_to_disc(halo, full_disc(model, p.zdisc), verbose=False)
     return halo, pg
 
 

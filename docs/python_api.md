@@ -34,11 +34,12 @@ merge.write_merged("merger.hdf5", species, box)
 
 | module | contents |
 |---|---|
-| `potentials` | `Hernquist`, `NFW`, `LogarithmicHalo`, `ExponentialDisc` (razor-thin or sech², `z0`) with `phi(R,z)`, `vc2(R)` |
-| `model` | `build_model(params)` – derived radii/masses and the background components |
+| `potentials` | `Hernquist`, `NFW`, `LogarithmicHalo`, `ExponentialDisc` (razor-thin or sech², `z0`), `DiscSum` (thick stars plus thin gas) with `phi(R,z)`, `vc2(R)` |
+| `model` | `build_model(params)` – derived radii/masses and the background components; `full_disc` – the disc the halo feels |
 | `gas_disc` | `build_gas_disc`, `solve_rings` (any Φ), `sample_particles`, `resolution` |
 | `gas_halo` | `build_gas_halo`, `add_entropy_core(..., zero_edge=)`, `sample_gas_halo` |
 | `nbody` | `build_nbody`, `sample_nbody` |
+| `flatten` | N-body components in the disc's non-spherical potential: `Flattening.weights`, `solve`, `sample` |
 | `botbol` | haloes defined by their distribution function: `Solution`, `lowered`, `density`, `shape` |
 | `compound` | `truncate_disc`, `excise_halo` (disc ↔ halo pressure balance) |
 | `backgroundgrid` | `add_background_grid` (works on any particle arrays) |

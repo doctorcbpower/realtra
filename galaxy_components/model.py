@@ -5,7 +5,7 @@ import numpy as np
 
 from .constants import (GGDT, RHOCRIT0, DELTAVIR, virial_mass, virial_radius)
 from .params import Params
-from .potentials import (Component, ExponentialDisc, Hernquist, LogarithmicHalo, NFW)
+from .potentials import (Component, DiscSum, ExponentialDisc, Hernquist, LogarithmicHalo, NFW)
 
 
 @dataclass
@@ -84,3 +84,16 @@ def build_model(p: Params, verbose=True) -> GalaxyModel:
     log(f"Halo ({p.halo_type}): M200={m200:g} R200={r200:g} rs={rs:g} a={a:g}")
     return GalaxyModel(m200, r200, rs, p.c200, mhalo, mbulge, mdisc, mstar, mbh,
                        rdisc, rbulge, rhole, rref, a, comps)
+
+
+def full_disc(model: GalaxyModel, zdisc: float):
+    """The whole disc (stars and gas, mass ``mdisc``) as the halo feels it under ``halo_feels_disc``: the stars with
+    thickness z0 = ``zdisc`` * Rd and the gas razor-thin.  With ``zdisc = 0`` it is a single razor-thin disc."""
+    stars = min(model.mstar, model.mdisc) if zdisc > 0 else 0.0
+    gas = model.mdisc - stars
+    parts = []
+    if stars > 0:
+        parts.append(ExponentialDisc(stars, model.rdisc, z0=zdisc * model.rdisc))
+    if gas > 1e-12 * model.mdisc:
+        parts.append(ExponentialDisc(gas, model.rdisc))
+    return parts[0] if len(parts) == 1 else DiscSum(parts)

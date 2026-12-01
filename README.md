@@ -10,7 +10,7 @@ background grid.
 **Scope.** The value of this package is in building **satellite galaxies** and other gas-rich systems: a small galaxy with its own
 gas disc, hot halo and N-body halo, compounded by pressure balance, placed on an orbit around a host, resolved where gas
 overlaps, and written with an AREPO background grid. The N-body halo/bulge sampler is spherical (Eddington-type inversion,
-isotropic or anisotropic, or an analytic distribution function); it is there to be understood and to give a working default, not to
+isotropic or anisotropic, or an analytic distribution function, optionally flattened approximately by a disc); it is there to be understood and to give a working default, not to
 compete with dedicated codes. For a host that needs a live halo responding properly to a disc (flattened, self-consistent,
 action-based or made-to-measure), build it with GalIC, AGAMA or similar and load that file; the satellites and the gas come from here.
 
@@ -35,7 +35,7 @@ Python ≥ 3.11. From a clone of this repository:
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]"        # numpy>=2, scipy>=1.12, h5py (+ pytest, f90nml); editable, so edits take effect
-pytest -q                       # 201 tests (one needs jupyter), ~3 min
+pytest -q                       # 217 tests (one needs jupyter), ~3 min
 galaxy-components --help        # console script (also: python -m galaxy_components ...)
 ```
 The only required dependencies are `numpy`, `scipy` and `h5py`; `f90nml` is optional and only needed to read legacy Fortran
@@ -110,7 +110,7 @@ The legacy Fortran programs in [`legacy/`](legacy/) still need the namelist form
 | `[black_hole]` | `mbh` | central black-hole mass |
 | `[nbody]` | `ncomp`, `npart_comp`, `fmass_comp`, `form_comp`, `rscale_comp`, `rtrunc_comp`, `raniso_comp`, `beta_comp`, `istaper` | N-body components (`"nfw"`, `"hernquist"`, `"burkert"`, or a [`"botbol1"`–`"botbol3"`](docs/nbody.md#haloes-from-a-distribution-function-botbol1botbol3) halo on its own); lists are per component, at most 5; `raniso_comp`/`beta_comp` set the velocity anisotropy ([N-body](docs/nbody.md#velocity-anisotropy)) |
 | `[output]` | `disc_file`, `halo_file`, `nbody_file`, `snap_format` | output names; **only HDF5 (`snap_format = 3`) is written** |
-| `[model]` | `halo_type`, `galic`, `halo_core`, `halo_zero_edge`, `halo_feels_disc`, `nrbin`, `nzbin`, `log_zmin`, `log_zmax`, `snap_z` | options that replaced the Fortran `-D` compile flags, plus the newer ones |
+| `[model]` | `halo_type`, `galic`, `halo_core`, `halo_zero_edge`, `halo_feels_disc`, `halo_flatten`, `halo_flatten_lambda`, `nrbin`, `nzbin`, `log_zmin`, `log_zmax`, `snap_z` | options that replaced the Fortran `-D` compile flags, plus the newer ones |
 
 Parameters that the Fortran namelist carried but that nothing used or implemented (`sigma200`, `lambda_b`, `fdecay`, `glass_file`,
 `ispoisson`, `tabfile`, `istabulated`, `exponential_disc`) are not silently accepted: a TOML file that sets one is an error that says
@@ -118,7 +118,9 @@ why, and a legacy namelist gives a warning and drops the value (only if it diffe
 
 `[model]`: `halo_type = "hernquist" | "nfw" | "logarithmic"` (default `"hernquist"`), `galic = true` (GalIC
 conventions: the Hernquist halo has total mass `mhalo` and scale `a = r200/c200 · √(2 f(c))`), `halo_core` (entropy
-floor), `halo_zero_edge` (zero-pressure edge; both in [gas halo](docs/gas_halo.md)), `nrbin`/`nzbin` (gas-disc mesh, default 150 × 500).
+floor), `halo_zero_edge` (zero-pressure edge; both in [gas halo](docs/gas_halo.md)), `halo_feels_disc` (halo equilibrium
+includes the disc's gravity), `halo_flatten` with `halo_flatten_lambda` (N-body components
+[flattened by the disc](docs/nbody.md#flattening-in-the-discs-potential-halo_flatten)), `nrbin`/`nzbin` (gas-disc mesh, default 150 × 500).
 
 ## Commands
 
@@ -142,7 +144,7 @@ With `--background-grid`, `galaxy`, `merge` and `add-gas` also write the AREPO p
 |---|---|
 | [Gas disc](docs/gas_disc.md) | vertical equilibrium, thick stellar disc, **resolution requirements**, particle placement |
 | [Hot gas halo](docs/gas_halo.md) | entropy core, edges, disc gravity, disc–halo pressure balance |
-| [N-body halo and bulge](docs/nbody.md) | inversion, anisotropy, cusps, `botbol` haloes |
+| [N-body halo and bulge](docs/nbody.md) | inversion, flattening by the disc, anisotropy, cusps, `botbol` haloes |
 | [Merging and background grid](docs/merging.md) | merge files, gas interfaces, the AREPO grid |
 | [Workflows](docs/workflows.md) · [cluster runs](hpc/README.md) | end-to-end recipes |
 | [Python API](docs/python_api.md) | modules and example scripts |
@@ -152,9 +154,11 @@ With `--background-grid`, `galaxy`, `merge` and `add-gas` also write the AREPO p
 
 * **Vertical resolution of cold gas discs.** A 10⁴ K disc is usually thinner than the kernel or cell, so it collapses and rebounds
   ([details](docs/gas_disc.md#vertical-resolution)); the code warns, but cannot cure it.
-* N-body halos are spherical with no rotation. By default a disc is not in their potential; `halo_feels_disc` adds only its
-  monopole, which under-represents its in-plane pull and does not flatten the halo. A proper disc response is left to dedicated
-  codes (see Scope). Anisotropy is Osipkov–Merritt or constant β in (−3/2, ½]; the `botbol` haloes are isotropic and stand alone.
+* N-body halos do not rotate, and by default a disc is not in their potential. `halo_feels_disc` adds only its monopole;
+  `halo_flatten` adds an approximate, axisymmetric response to its shape for isotropic components, whose strength (λ) is a
+  choice ([details](docs/nbody.md#flattening-in-the-discs-potential-halo_flatten)). It has not been tested with a live disc or
+  in AREPO. Anything more is left to dedicated codes (see Scope). Anisotropy is Osipkov–Merritt or constant β in (−3/2, ½];
+  the `botbol` haloes are isotropic and stand alone.
 * In the GalIC workflow the gas disc is taken out of M200, so the model halo is lighter than GalIC's by the gas mass; a hot gas halo
   adds `fbaryon` × M200 on top of GalIC's total mass. The workflow has been run on a stand-in snapshot, not on GalIC output.
 * A 10⁴ K exponential disc inside a hot halo is pressure-confined at a few scale lengths ([table](docs/gas_halo.md)).

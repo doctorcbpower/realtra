@@ -238,3 +238,36 @@ class ExponentialDisc(Component):
         dd = self._delta(np.log(np.clip(Rf, 1e-3 * self.rd, self._rmax)), 0.0, grid=True, dx=1)[:, 0] / Rf
         dd = np.where(Rf <= self._rmax, dd * Rf, 0.0)
         return thin + np.reshape(slab + dd, R.shape)
+
+
+@dataclass
+class DiscSum:
+    """Coplanar exponential discs of one scale length, e.g. a thick stellar disc and a razor-thin gas disc.
+    Potentials and enclosed masses add."""
+    parts: list
+
+    @property
+    def mass(self):
+        return sum(d.mass for d in self.parts)
+
+    @property
+    def rd(self):
+        return self.parts[0].rd
+
+    def _sum(self, name, *args):
+        return sum(getattr(d, name)(*args) for d in self.parts)
+
+    def phi(self, R, z):
+        return self._sum("phi", R, z)
+
+    def phi_grid(self, R, z):
+        return self._sum("phi_grid", R, z)
+
+    def phi_multipole(self, R, z):
+        return self._sum("phi_multipole", R, z)
+
+    def menc_sphere(self, r):
+        return self._sum("menc_sphere", r)
+
+    def vc2(self, R):
+        return self._sum("vc2", R)

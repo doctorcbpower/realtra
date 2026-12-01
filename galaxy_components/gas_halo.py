@@ -170,7 +170,7 @@ class DiscHaloGas(HaloGas):
 
 def adapt_to_disc(halo: HaloGas, disc, nmu=240, ngrid=200, verbose=True) -> DiscHaloGas:
     """Put the gas of a zero-pressure-edge halo into the potential of halo + ``disc`` (an
-    ``ExponentialDisc``); see ``DiscHaloGas``."""
+    ``ExponentialDisc`` or a ``DiscSum``); see ``DiscHaloGas``."""
     from scipy.interpolate import RegularGridInterpolator
     log = print if verbose else (lambda *a, **k: None)
     if halo.redge <= 0 or halo.mdm is None:

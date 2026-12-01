@@ -38,7 +38,8 @@ With the preset's truncated N-body halo (below) the edge is always zero-pressure
   at 1.3 r200, and falls to zero at the edge. `rtrunc` is then set by `rtrunc_comp`; giving a different value is an error, and
   so is a taper radius inside r200. `--legacy` skips this, as the Fortran did.
 * **Halo in the gravity of the disc (`halo_feels_disc = true`).** The disc is a fixed, prescribed mass: exponential in R (mass
-  `mdisc`, scale length `rdisc`), treated as razor-thin. The halo density targets are unchanged and the halo adapts to the deeper
+  `mdisc`, scale length `rdisc`): the stars (`mstar`) with the thickness `zdisc`, the gas razor-thin, and with
+  `zdisc = 0` one razor-thin disc. The halo density targets are unchanged and the halo adapts to the deeper
   potential, as in made-to-measure codes but without iterating.
   *Gas*: the gas keeps the equation of state P(h) of the spherical solution (h = ∫dP/ρ), and equilibrium in halo + disc is
   h + Φ = const, so ρ(R, z) = ρ(h(R, z)) with h = h_dm(r) − [Φ_disc(R, z) − Φ_disc(pole of the edge)]. The gas is axisymmetric,
@@ -46,8 +47,10 @@ With the preset's truncated N-body halo (below) the edge is always zero-pressure
   zero-pressure edge (`halo_zero_edge` with `rtrunc > 1`, or `istaper`); the compounding rule uses the true P_h(R, z).
   *N-body*: the disc enters the spherical potential through its enclosed mass (the monopole of its potential), so the halo
   density is exactly as specified and the distribution function is inverted in halo + disc (sampled halo obeys the radial Jeans
-  equation with the disc mass to 8 %, tested). This under-represents the disc's in-plane pull and does not flatten the halo.
-  How much it matters (default NFW halo tapered at 1.5 r200, K&S entropy shape, disc scale length 0.1 r_s):
+  equation with the disc mass to 8 %, tested). On its own this under-represents the disc's in-plane pull and leaves the halo
+  spherical; `halo_flatten` [flattens it](nbody.md#flattening-in-the-discs-potential-halo_flatten).
+  How much `halo_feels_disc` matters for the gas (default NFW halo tapered at 1.5 r200, K&S entropy shape, disc scale length
+  0.1 r_s, razor-thin disc):
 
   | disc mass / M200 | gas density at 5 kpc | default disc mass surviving pressure confinement |
   |---|---|---|

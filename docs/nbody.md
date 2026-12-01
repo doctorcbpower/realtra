@@ -9,9 +9,54 @@ Modules `nbody` (inversion and sampling) and `botbol` (analytic distribution fun
 `galaxy-components nbody`. Spherical, multi-component halo and bulge models (`form_comp` = `"nfw"`, `"hernquist"` or `"burkert"`),
 each with a distribution function found by Eddington-type inversion in the potential of all components together. **A disc is not
 sampled.** By default it is not in the potential either, so the halo is in equilibrium only in isolation and is perturbed when a disc
-is added; `halo_feels_disc` adds the disc's enclosed mass (its monopole) to the potential ([gas halo](gas_halo.md)). A properly
-responding live halo needs a made-to-measure or action-based code (GalIC, AGAMA). With `istaper` a component is truncated beyond
-`rtrunc_comp` × r200 by an exponential taper matched in value and slope.
+is added; `halo_feels_disc` adds the disc's enclosed mass (its monopole) to the potential ([gas halo](gas_halo.md)), and
+[`halo_flatten`](#flattening-in-the-discs-potential-halo_flatten) lets the components respond to its shape. A halo that must
+keep a prescribed density or anisotropy in the disc's potential needs a made-to-measure or action-based code (GalIC, AGAMA).
+With `istaper` a component is truncated beyond `rtrunc_comp` × r200 by an exponential taper matched in value and slope.
+
+## Flattening in the disc's potential (`halo_flatten`)
+
+```toml
+[model]
+halo_feels_disc = true      # required: equilibrium in the disc's spherical average
+halo_flatten = true         # default false
+halo_flatten_lambda = 1.0   # default
+```
+
+With `halo_feels_disc` alone each component is a spherical equilibrium, f₀(E), in the potential that includes the disc's
+enclosed mass. `halo_flatten` adds the response to the non-spherical remainder δΦ of the disc (stars with thickness `zdisc`,
+gas razor-thin): particles drawn from f₀ are reweighted to
+
+f = f₀(E + λ⟨δΦ⟩),
+
+where E is the binding energy in the full potential and ⟨δΦ⟩ the average of δΦ along the orbit in the spherical potential at the
+same energy and angular momentum. The components' own change of shape (l = 2, 4, 6) is added to δΦ and the weights are
+recomputed five times. Equal-mass particles come from drawing a larger pool (1.5× the particle number, more if the weights are
+uneven) and keeping exactly the requested number with probability proportional to weight, so particle numbers and masses are
+those of the spherical model and no draw is used twice. The potential is axisymmetric (no bar or spirals), and only isotropic
+components are accepted (`botbol` haloes refuse it).
+
+**λ is a choice, not something the disc determines.** λ = 1 is first-order perturbation theory for a disc switched on slowly
+(conserved actions). λ = 0, f₀(E) in the full potential, is also a steady state, with a different shape. In two test models the
+shape that a relaxation in a rigid disc settled to lay near λ = 1–2; calibrating λ against a low-resolution relaxation gave
+1.8 in one (Hernquist halo and bulge, GalIC M1) and values between 1.0 and 2.5 from different realisations in the other (a
+dwarf with v200 = 50 km/s, no bulge).
+
+**Check** (λ = 1, 250 000 halo particles, plus 50 000 bulge particles in M1, evolved in a rigid disc with axisymmetric
+forces; one realisation of each model, not part of the test suite):
+
+| c/a, average over 1 Gyr minus that of a spherical start relaxed for 3 Gyr | difference |
+|---|---|
+| dwarf halo, three shells from 0.4 to 3.8 kpc | 0.005 to 0.03 flatter |
+| M1 halo, three shells from 2 to 20 kpc | 0.003 to 0.03 flatter |
+| M1 bulge, four shells from 0.5 to 20 kpc | 0.01 to 0.06 flatter |
+
+In the same shells c/a at the start and averaged over 0.5–1 Gyr differ by at most 0.03, and the mass inside radii beyond 1 kpc
+stays within 2 % of a control run that keeps only the disc's spherical average. Smaller radii hold too few particles to judge
+(the central mass grows in the control too). Not tested: a live disc, AREPO, a host's tides.
+
+If more than 0.01 % of the draws reach the largest allowed weight (5), or the pool would have to exceed 8× the particle number,
+a warning says so: the disc is then too strong a perturbation for the reweighting somewhere.
 
 ## Velocity anisotropy
 

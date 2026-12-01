@@ -3,7 +3,8 @@
 Spherical, multi-component, isotropic or anisotropic.  By default the potential is that of the N-body
 components themselves: a stellar or gas disc is not sampled and its gravity is not included, so the result
 is exact in isolation and only approximate once a disc is added (``halo_feels_disc`` adds the disc's
-enclosed mass, its monopole).  Haloes defined directly by a distribution function (``form_comp``
+enclosed mass, its monopole; ``halo_flatten`` then flattens the components in the rest of the disc's
+potential, see the ``flatten`` module).  Haloes defined directly by a distribution function (``form_comp``
 "botbol1"-"botbol3") bypass the inversion; see the ``botbol`` module.
 
 The tabulated relative potential Psi(r) = (rscale/mtot) int_r^rmax M(r')/r'^2 dr' is built from the summed
@@ -49,11 +50,10 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import gamma as Gamma
 
-from . import botbol
+from . import botbol, flatten
 from .constants import GGDT, PI, virial_mass, virial_radius
-from .model import GalaxyModel, build_model
+from .model import GalaxyModel, build_model, full_disc
 from .params import Params
-from .potentials import ExponentialDisc
 
 NTAB = 1000
 FRCUT = 1.05
@@ -319,6 +319,19 @@ def _build_botbol(p, kinds, mass_comp, rscale, rtrunc, r200, m200, log):
                       np.sqrt(GGDT * mtot / rscale1), r200, m200, ("iso",), (0.0,))
 
 
+def _check_flatten(p):
+    """``halo_flatten`` reweights an isotropic f0(E) found in the potential that includes the disc's monopole."""
+    if not p.halo_feels_disc:
+        raise ValueError("halo_flatten needs halo_feels_disc = true: the flattening starts from the equilibrium in the "
+                         "disc's spherical average")
+    if build_model(p, verbose=False).mdisc <= 0:
+        raise ValueError("halo_flatten needs a disc (mdisc != 0)")
+    if any(p.raniso_comp[i] != 0 or p.beta_comp[i] != 0 for i in range(p.ncomp)):
+        raise ValueError("halo_flatten works with isotropic components only (raniso_comp = beta_comp = 0)")
+    if not (np.isfinite(p.halo_flatten_lambda) and p.halo_flatten_lambda >= 0):
+        raise ValueError(f"halo_flatten_lambda = {p.halo_flatten_lambda}: it must be >= 0")
+
+
 def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
     """Potential, enclosed masses and distribution functions of the spherical components.
 
@@ -335,6 +348,8 @@ def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
     if p.mdisc != 0 or p.mstar != 0:
         log("Note: disc mass in &DISC is not included in the spherical N-body potential; "
             "the disc is gas-only and acts only as a perturbation on these components.")
+    if p.halo_flatten:
+        _check_flatten(p)
     m200 = virial_mass(p.v200) if p.v200 > 0 else p.m200
     r200 = virial_radius(m200)
     rs = r200 / p.c200
@@ -398,8 +413,8 @@ def build_nbody(p: Params, verbose=True, legacy=True, egrid=None) -> NBodyModel:
         # potential); the halo density is unchanged, only its distribution function adapts.
         model = build_model(p, verbose=False)
         if model.mdisc > 0:
-            mtab += ExponentialDisc(model.mdisc, model.rdisc).menc_sphere(rtab)
-            log(f"Disc ({model.mdisc:g}, Rd={model.rdisc:.4g}) included in the halo potential")
+            mtab += full_disc(model, p.zdisc).menc_sphere(rtab)
+            log(f"Disc ({model.mdisc:g}, Rd={model.rdisc:.4g}, stars z0/Rd={p.zdisc:g}) included in the halo potential")
 
     mtot_r200 = np.interp(r200, rtab, mtab)
     rscale1 = rscale[0]
@@ -584,48 +599,64 @@ def _velocities_beta(nb, i, phi, beta, rng):
     return speed * np.cos(eta), speed * np.sin(eta)
 
 
+def _draw(p: Params, nb: NBodyModel, i, n, rng):
+    """``n`` particles of component ``i`` from its spherical distribution function.
+
+    Returns radius, positions and velocities, the velocities in units of ``nb.vscale``.
+    """
+    mtot_c = nb.menc_tab[i, -1]
+    # radii: invert the cumulative mass
+    radius = np.interp(rng.random(n) * mtot_c, nb.menc_tab[i], nb.rtab)
+    phi = np.interp(radius, nb.rtab, nb.ptab)
+    kind = nb.kinds[i] if nb.kinds else "iso"
+    for _ in range(50):     # radii where f(Psi) vanishes cannot be sampled: draw them again.  That includes
+        # the outermost table bin, where Psi lies below the first energy-grid point (f = 0 there; np.interp
+        # would clamp to the first value instead).  About 2e-5 of the particles.
+        bad = (phi < nb.etab[0]) | (np.interp(phi, nb.etab, nb.ftab[i]) <= 0)
+        if not bad.any():
+            break
+        radius[bad] = np.interp(rng.random(bad.sum()) * mtot_c, nb.menc_tab[i], nb.rtab)
+        phi[bad] = np.interp(radius[bad], nb.rtab, nb.ptab)
+    # isotropic directions
+    x1 = 2.0 * rng.random(n) - 1.0
+    az = 2 * PI * rng.random(n)
+    rc = np.sqrt(1.0 - x1 * x1)
+    pos = radius[:, None] * np.column_stack((x1, rc * np.cos(az), rc * np.sin(az)))
+    # velocities in the local frame (e_r, e_1, e_2) at each position
+    er, e1, e2 = _local_frame(pos)
+    if kind == "om":
+        vr, v1, v2 = _velocities_om(nb, i, radius, phi, nb.aniso[i], rng)
+    else:
+        # isotropic is beta = 0; unlike a velocity-box rejection this stays exact in a cusp, where
+        # f spans ~12 decades and the Fortran's restart-after-1000-tries would deplete the centre
+        vr, vt = _velocities_beta(nb, i, phi, nb.aniso[i] if kind == "beta" else 0.0, rng)
+        psi = 2 * PI * rng.random(n)
+        v1, v2 = vt * np.cos(psi), vt * np.sin(psi)
+    vel = vr[:, None] * er + v1[:, None] * e1 + v2[:, None] * e2
+    return radius, pos, vel
+
+
 def sample_nbody(p: Params, nb: NBodyModel, rng, verbose=True):
-    """Sample particles.  Returns per-component dict list: pos, vel (float32), mpart."""
+    """Sample particles.  Returns per-component dict list: pos, vel (float32), mpart.
+
+    With ``halo_flatten`` the components are flattened in the disc's potential (``flatten`` module); the particle
+    numbers and masses are the same.
+    """
     log = print if verbose else (lambda *a, **k: None)
+    mparts = [nb.mass_comp[i] / p.npart_comp[i] for i in range(p.ncomp)]
+    counts = [1 + int(np.floor(nb.menc_tab[i, -1] / mparts[i])) for i in range(p.ncomp)]
+    if p.halo_flatten:
+        _check_flatten(p)
+        drawn = flatten.sample(p, nb, counts, lambda i, n, g: _draw(p, nb, i, n, g)[1:], rng, log)
+        drawn = ((np.linalg.norm(pos, axis=1), pos, vel) for pos, vel in drawn)
+    else:
+        drawn = (_draw(p, nb, i, counts[i], rng) for i in range(p.ncomp))
     out = []
-    ptab_asc, rtab_by_p = nb.ptab[::-1], nb.rtab[::-1]
-    for i in range(p.ncomp):
-        mpart = nb.mass_comp[i] / p.npart_comp[i]
-        mtot_c = nb.menc_tab[i, -1]
-        n = 1 + int(np.floor(mtot_c / mpart))
-        # radii: invert the cumulative mass
-        radius = np.interp(rng.random(n) * mtot_c, nb.menc_tab[i], nb.rtab)
-        phi = np.interp(radius, nb.rtab, nb.ptab)
-        kind = nb.kinds[i] if nb.kinds else "iso"
-        vel = np.zeros((n, 3))
-        for _ in range(50):     # radii where f(Psi) vanishes cannot be sampled: draw them again.  That includes
-            # the outermost table bin, where Psi lies below the first energy-grid point (f = 0 there; np.interp
-            # would clamp to the first value instead).  About 2e-5 of the particles.
-            bad = (phi < nb.etab[0]) | (np.interp(phi, nb.etab, nb.ftab[i]) <= 0)
-            if not bad.any():
-                break
-            radius[bad] = np.interp(rng.random(bad.sum()) * mtot_c, nb.menc_tab[i], nb.rtab)
-            phi[bad] = np.interp(radius[bad], nb.rtab, nb.ptab)
-        # isotropic directions
-        x1 = 2.0 * rng.random(n) - 1.0
-        az = 2 * PI * rng.random(n)
-        rc = np.sqrt(1.0 - x1 * x1)
-        pos = radius[:, None] * np.column_stack((x1, rc * np.cos(az), rc * np.sin(az)))
-        # velocities in the local frame (e_r, e_1, e_2) at each position
-        er, e1, e2 = _local_frame(pos)
-        if kind == "om":
-            vr, v1, v2 = _velocities_om(nb, i, radius, phi, nb.aniso[i], rng)
-        else:
-            # isotropic is beta = 0; unlike a velocity-box rejection this stays exact in a cusp, where
-            # f spans ~12 decades and the Fortran's restart-after-1000-tries would deplete the centre
-            vr, vt = _velocities_beta(nb, i, phi, nb.aniso[i] if kind == "beta" else 0.0, rng)
-            psi = 2 * PI * rng.random(n)
-            v1, v2 = vt * np.cos(psi), vt * np.sin(psi)
-        vel = vr[:, None] * er + v1[:, None] * e1 + v2[:, None] * e2
+    for i, (radius, pos, vel) in enumerate(drawn):
         out.append({"pos": pos.astype(np.float32),
                     "vel": (vel * nb.vscale).astype(np.float32),
-                    "mpart": mpart, "radius": radius})
-        log(f"component {i + 1}: {n} particles of mass {mpart:.4e}")
+                    "mpart": mparts[i], "radius": radius})
+        log(f"component {i + 1}: {counts[i]} particles of mass {mparts[i]:.4e}")
     return out
 
 
