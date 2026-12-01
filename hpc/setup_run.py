@@ -193,9 +193,14 @@ def render_arepo(run_dir):
     t_end = run["run"]["t_end_gyr"] / UNIT_TIME_GYR
     walltime = sum(int(x) * m for x, m in zip(cl["AREPO_TIME"].replace("-", ":").split(":")[::-1], (1, 60, 3600, 86400)))
     soft = run["arepo"]
-    tmpl = Path(soft["param_template"]) if soft["param_template"] else HERE / "templates" / "arepo_param.txt.in"
+    gas = hdr["npart"][0] > 0                    # ICs without gas are a gravity-only run, with its own template
+    default = "arepo_param.txt.in" if gas else "arepo_param_collisionless.txt.in"
+    tmpl = Path(soft["param_template"]) if soft["param_template"] else HERE / "templates" / default
+    mem = re.match(r"(\d+(?:\.\d+)?)\s*([GM]?)", cl["AREPO_MEM_PER_CPU"])
+    max_mem = int(0.9 * float(mem[1]) * (1024 if mem[2] == "G" else 1)) if mem else 2000
     values = dict(
-        IC_FILE=str(run_dir / "ICs" / "ic"), OUTPUT_DIR=str(run_dir / "output"), BOXSIZE=f"{hdr['boxsize']:.8g}",
+        IC_FILE=str(run_dir / "ICs" / "ic"), OUTPUT_DIR=str(run_dir / "output"),
+        BOXSIZE=f"{hdr['boxsize'] if gas or hdr['boxsize'] > 0 else 1.0e5:.8g}", MAX_MEM=max_mem,
         TIME_MAX=f"{t_end:.6g}", TIME_BET_SNAP=f"{t_end / run['run']['n_snapshots']:.6g}",
         MAX_DT=f"{run['run']['max_timestep_myr'] * 1e-3 / UNIT_TIME_GYR:.6g}",
         TIMELIMIT_CPU=max(walltime - 900, 600), REF_GAS_MASS=f"{hdr['gas_mass']:.8g}",

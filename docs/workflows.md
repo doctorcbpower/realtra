@@ -39,4 +39,6 @@ cp hpc/cluster.env.example hpc/ozstar.env       # account, modules, Python envir
 python hpc/setup_run.py --galaxy hpc/cases/hot_halo_disc/galaxy.toml --run hpc/cases/hot_halo_disc/run.toml \
     --cluster hpc/ozstar.env --run-dir $SCRATCH/hot_halo_disc --submit             # --scale 0.002 for a quick test
 ```
-See [`hpc/README.md`](../hpc/README.md) for the cases, what to check first, and the caveat that the Arepo parameter file is an untested starting point.
+A fourth case, [the live-disc test](../hpc/README.md#the-live-disc-test-case-4), runs a stellar disc, bulge and halo with gravity
+only. See [`hpc/README.md`](../hpc/README.md) for the cases, what to check first, and the caveat that the Arepo parameter file
+for the gas cases is an untested starting point.

@@ -1,0 +1,33 @@
+# Cooler disc: Q = 1.5 (the default); expected to form spirals or a bar.
+# GalIC Model-M1 (V200 = 200 km/s, c = 10, MD = 0.035, MB = 0.05, DiskHeight = 0.2) with every component sampled by
+# galaxy-components: stellar disc, bulge and dark halo; no gas.  A test of the ICs with a *live* halo: see hpc/README.md.
+[halo]
+v200 = 200.0
+c200 = 10.0
+
+[model]
+halo_type = "hernquist"
+galic = true
+halo_feels_disc = true      # halo and bulge in equilibrium with the disc's spherical average
+halo_flatten = true         # ... and flattened by the rest of its potential
+
+[disc]
+mdisc = 0.035               # all stars
+mstar = 1.0
+fdisc = 0.1281              # Rd = 4.42 kpc
+zdisc = 0.2
+
+[bulge]
+mbulge = 0.05
+fbulge = 0.1
+
+[stellar_disc]
+nstar = 200000              # particle mass 3.26e5 Msol
+toomre_q = 1.5              # at Rd / 2
+
+[nbody]
+ncomp = 2                   # halo (type 1), bulge (type 3)
+form_comp = ["hernquist", "hernquist"]
+fmass_comp = [0.915, 0.05]
+rscale_comp = [1.725575, 0.172557]
+npart_comp = [1307000, 285700]      # bulge particles weigh as much as stars; halo particles 4 x as much

@@ -36,7 +36,7 @@ Python ≥ 3.11. From a clone of this repository:
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]"        # numpy>=2, scipy>=1.12, h5py (+ pytest, f90nml); editable, so edits take effect
-pytest -q                       # 242 tests (one needs jupyter), ~4 min
+pytest -q                       # 251 tests (one needs jupyter), ~4 min
 galaxy-components --help        # console script (also: python -m galaxy_components ...)
 ```
 The only required dependencies are `numpy`, `scipy` and `h5py`; `f90nml` is optional and only needed to read legacy Fortran
@@ -168,12 +168,14 @@ With `--background-grid`, `galaxy`, `merge` and `add-gas` also write the AREPO p
   the `botbol` haloes are isotropic and stand alone.
 * In the GalIC workflow the gas disc is taken out of M200, so the model halo is lighter than GalIC's by the gas mass; a hot gas halo
   adds `fbaryon` × M200 on top of GalIC's total mass. The workflow has been run on a stand-in snapshot, not on GalIC output.
-* The sampled stellar disc is built in a rigid, axisymmetric potential and has been tested only there: its self-consistent
-  evolution, bars, spirals and stability are untested. It is least accurate near the centre, and a disc that is thick but has a
-  low Q does not hold its radial dispersion ([details](docs/stellar_disc.md)).
+* The sampled stellar disc is built in a rigid, axisymmetric potential. With a live halo it has had only a short,
+  low-resolution run: long-term evolution, bars, spirals and stability are untested
+  ([cluster test](hpc/README.md#the-live-disc-test-case-4)). It is least accurate near the centre, and a disc that is thick but
+  has a low Q does not hold its radial dispersion ([details](docs/stellar_disc.md)).
 * A 10⁴ K exponential disc inside a hot halo is pressure-confined at a few scale lengths ([table](docs/gas_halo.md)).
 * Systems are superposed, not re-equilibrated, apart from the gas pressure-balance rules.
-* Neither the output nor the cluster templates have been run through AREPO here; the AREPO parameter file in `hpc/` is a starting point.
+* Only the gravity-only cluster case has been run through AREPO (locally, at low resolution). The gas outputs and the AREPO
+  parameter file for them in `hpc/` have not: that file is a starting point.
 * Glass-file sampling, Gadget binary output, `form_comp = "general"` and tabulated gas-halo profiles are not supported.
 
 ## References

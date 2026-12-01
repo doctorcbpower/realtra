@@ -68,8 +68,9 @@ rigid potential, not part of the suite), averaged over 1–2 Gyr:
 Changes are measured from the start; the target thickness is that of the sech² layer. At 0.17 R_d, Σ stayed within 2 % and
 σ_R rose by up to 33 % (M1, Q = 1.2). The dwarf is v200 = 50 km/s, c = 15, 1.5 % disc mass, half of it stars, no bulge.
 
-**Not tested:** the disc's own self-gravity as an N-body system, and therefore bars, spirals and stability; a live halo;
-AREPO. The gravity of a hot gas halo is not included, nor is the flattening of an N-body halo (`halo_flatten`) in the stars'
+**Live runs:** a first short, low-resolution run in Arepo with disc, bulge and halo all live, and the cluster case for the full
+test, are described in [`hpc/README.md`](../hpc/README.md#the-live-disc-test-case-4). **Not yet tested:** long-term stability,
+bars and spirals, and full resolution. The gravity of a hot gas halo is not included, nor is the flattening of an N-body halo (`halo_flatten`) in the stars'
 potential. The separation of vertical and radial motion behind change 2 is weakest near the centre and for hot discs.
 
 ## References

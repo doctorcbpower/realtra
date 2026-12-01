@@ -1,0 +1,15 @@
+[run]
+name = "live_disc"
+t_end_gyr = 3.0
+n_snapshots = 30
+max_timestep_myr = 2.0
+
+[ics]
+background_grid = false   # no gas
+
+[arepo]
+# kpc.  McMillan & Dehnen (2007) used 0.02 Rd for stars and 0.04 Rd for the 4x heavier halo particles (Rd = 4.4 kpc here),
+# so that the largest force a particle can exert, ~ m / eps^2, is the same for both.
+softening_gas = 0.1
+softening_dm = 0.18
+softening_stars = 0.09

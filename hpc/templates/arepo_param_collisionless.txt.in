@@ -1,0 +1,93 @@
+%  Arepo parameter file written by galaxy-components hpc/setup_run.py for ICs without gas.
+%
+%  For an isolated, gravity-only run, after Arepo's examples/isolated_galaxy_collisionless_3d.  Compile with the options
+%  in hpc/cases/live_disc/Config.sh; other Config.sh choices may need other entries.  Override with [arepo]
+%  param_template in run.toml.  Units: kpc, km/s, 1e10 Msol (code time = 0.978 Gyr).
+
+%----  files
+InitCondFile                        @IC_FILE@
+OutputDir                           @OUTPUT_DIR@
+SnapshotFileBase                    snap
+OutputListFilename                  none
+ICFormat                            3
+SnapFormat                          3
+NumFilesPerSnapshot                 1
+NumFilesWrittenInParallel           @NWRITE@
+
+%----  CPU time / restarts
+TimeLimitCPU                        @TIMELIMIT_CPU@
+CpuTimeBetRestartFile               3600
+ResubmitOn                          0
+ResubmitCommand                     none
+MaxMemSize                          @MAX_MEM@
+
+%----  run
+TimeBegin                           0.0
+TimeMax                             @TIME_MAX@
+ComovingIntegrationOn               0
+PeriodicBoundariesOn                0
+CoolingOn                           0
+StarformationOn                     0
+Omega0                              0.0
+OmegaLambda                         0.0
+OmegaBaryon                         0.0
+HubbleParam                         1.0
+BoxSize                             @BOXSIZE@
+
+%----  output
+OutputListOn                        0
+TimeBetSnapshot                     @TIME_BET_SNAP@
+TimeOfFirstSnapshot                 0.0
+TimeBetStatistics                   0.01
+
+%----  time integration
+TypeOfTimestepCriterion             0
+ErrTolIntAccuracy                   0.012
+CourantFac                          0.3
+MaxSizeTimestep                     @MAX_DT@
+MinSizeTimestep                     0.0
+
+%----  gas limits (unused: no gas)
+InitGasTemp                         0.0
+MinGasTemp                          0.0
+MinimumDensityOnStartUp             1.0e-20
+LimitUBelowThisDensity              0.0
+LimitUBelowCertainDensityToThisValue 0.0
+MinEgySpec                          0.0
+
+%----  tree gravity
+TypeOfOpeningCriterion              1
+ErrTolTheta                         0.7
+ErrTolForceAcc                      0.0025
+MultipleDomains                     8
+TopNodeFactor                       2.5
+ActivePartFracForNewDomainDecomp    0.01
+
+%----  neighbours (unused: no gas)
+DesNumNgb                           64
+MaxNumNgbDeviation                  4
+
+%----  units
+UnitLength_in_cm                    3.085678e21
+UnitMass_in_g                       1.989e43
+UnitVelocity_in_cm_per_s            1.0e5
+GravityConstantInternal             0
+
+%----  gravitational softening (kpc), three softening types: 0 gas, 1 halo, 2 stars (disc, bulge, others)
+SofteningComovingType0              @SOFT_GAS@
+SofteningComovingType1              @SOFT_DM@
+SofteningComovingType2              @SOFT_STARS@
+SofteningMaxPhysType0               @SOFT_GAS@
+SofteningMaxPhysType1               @SOFT_DM@
+SofteningMaxPhysType2               @SOFT_STARS@
+GasSoftFactor                       2.5
+SofteningTypeOfPartType0            0
+SofteningTypeOfPartType1            1
+SofteningTypeOfPartType2            2
+SofteningTypeOfPartType3            2
+SofteningTypeOfPartType4            2
+SofteningTypeOfPartType5            2
+
+%----  mesh (unused: no gas)
+CellShapingSpeed                    0.5
+CellShapingFactor                   1.0
