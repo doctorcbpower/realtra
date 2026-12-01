@@ -44,6 +44,7 @@ class GasDisc:
     vrot: np.ndarray      # rotation speed (nr,)
     vcomp: dict           # components of vrot^2
     niter: np.ndarray     # function evaluations per ring
+    confined: bool = False  # mass tables cut where the hot halo's pressure exceeds the disc's (compound.truncate_disc)
 
     @property
     def gas_mass(self):
@@ -193,6 +194,10 @@ def build_gas_disc(p: Params, model: GalaxyModel, verbose=True) -> GasDisc:
     integral = integrate.trapezoid(2 * PI * np.exp(2 * lr) * shape(np.exp(lr)), lr)
     sigma0 = p.sigma0 if p.sigma0 not in (0.0, 1.0) else (model.mdisc - model.mstar) / integral
     log(f"Sigma0 (gas) [Msol/pc^2]: {sigma0 * 1e4:.4f}; gas mass [1e10 Msol]: {sigma0 * integral:.6g}")
+    if not (sigma0 > 0 and integral > 0):
+        raise ValueError(f"the gas disc has no mass: its gas is the part of the disc that is not stars (mdisc - mstar = "
+                         f"{model.mdisc - model.mstar:.4g}), outside a central hole of fhole = {p.fhole:g} scale lengths; "
+                         "lower mstar or fhole, or set ndisc = 0 for a galaxy without a gas disc")
 
     log("Computing background potential...")
     pot = model.phi_background(rtab, ztab)
@@ -289,6 +294,16 @@ def sample_particles(p: Params, disc: GasDisc, ndisc, rng):
     """Draw gas particles; returns pos, vel (float32, N x 3), u, mpart."""
     rtab, ztab = disc.rtab, disc.ztab
     r0, rcut, m0, mkeep = disc_window(p, disc)
+    if not mkeep > m0:
+        if disc.confined:
+            raise ValueError(
+                "the disc-halo pressure balance removed the whole gas disc: wherever it would receive particles, its "
+                "midplane pressure is below the hot halo's. To keep a disc, lower the central halo pressure (raise "
+                "halo_core; a smaller fbaryon also helps) or make the disc heavier (mdisc). For no gas disc set "
+                "ndisc = 0. naive_merge (--naive-merge) skips the pressure balance, but then counts the gas twice "
+                "where disc and halo overlap.")
+        raise ValueError(f"the gas disc has no mass between R = {r0:.3g} and {rcut:.3g} kpc, where particles are placed: "
+                         f"lower fhole ({p.fhole:g}), or set ndisc = 0")
     mpart = (mkeep - m0) / ndisc
     print(f"Disc mass to R={rcut:.3f} kpc: {mkeep:.6g}; particle mass {mpart:.4e}")
     _warn_resolution(disc, mpart, ndisc, r0, rcut)

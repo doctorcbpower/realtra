@@ -15,7 +15,8 @@ they overlap:
 P_h(sqrt(R^2+z^2)).  The disc is taken to exist where P_d >= P_h:
 
   * the disc is truncated at the height where P_d falls to P_h (its vertical
-    mass profile is cut and renormalised, rings with P_d(z=0) < P_h vanish);
+    mass profile is cut and renormalised, rings with P_d(z=0) < P_h vanish; if
+    every ring does, sampling the disc is an error);
   * halo particles are excised wherever P_d >= P_h.
 
 What this does *not* do: the halo's hydrostatic solution ignores the disc's
@@ -67,7 +68,7 @@ def truncate_disc(disc: GasDisc, halo: HaloGas):
     from scipy import integrate
     mr = integrate.cumulative_trapezoid(2 * PI * disc.sigma0 * disc.rtab * shape * mfrac,
                                         disc.rtab, initial=0.0)
-    out = replace(disc, mztab=mz, mrtab=mr)
+    out = replace(disc, mztab=mz, mrtab=mr, confined=True)
     return out, mfrac, jc
 
 

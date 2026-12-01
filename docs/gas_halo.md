@@ -73,4 +73,7 @@ Built independently, the two gas components overlap and the cold disc ignores th
 hot halo. `galaxy`/`system` therefore apply a pressure-balance rule: the disc exists where its pressure ρ_d c_s² is at least the
 halo's P_h(r). The disc is cut at that height (rings whose midplane pressure is below the halo's vanish) and halo particles
 inside the disc region are removed. `--naive-merge` just concatenates, as `merge_comps` did. This is approximate: the halo ignores
-the disc's gravity and the disc ignores the halo's weight.
+the disc's gravity and the disc ignores the halo's weight. The disc's pressure is the one it would have with no halo around it,
+so the rule removes a disc that a real halo would compress. If it removes every ring, the build stops with an error: this happens
+for a light disc in a high-pressure halo, for instance one with a compact bulge in its N-body mass. A larger `halo_core`, a
+smaller `fbaryon` or a heavier disc keeps some of it.
