@@ -1,15 +1,18 @@
-"""Equilibrium N-body components via Eddington inversion (port of mk_nbody_comps.f90).
+"""Equilibrium spherical N-body components (port and extension of mk_nbody_comps.f90).
 
-This is the default N-body path.  It is spherical and isotropic and sees only
-the N-body components themselves (halo, bulge, ...): a stellar or gas disc is
-NOT sampled and its gravity is NOT in the potential, so the result is exact in
-isolation and only perturbatively consistent once a disc is added.
+Spherical, multi-component, isotropic or anisotropic.  By default the potential is that of the N-body
+components themselves: a stellar or gas disc is not sampled and its gravity is not included, so the result
+is exact in isolation and only approximate once a disc is added (``halo_feels_disc`` adds the disc's
+enclosed mass, its monopole).  Haloes defined directly by a distribution function (``form_comp``
+"botbol1"-"botbol3") bypass the inversion; see the ``botbol`` module.
 
-Spherical, isotropic, multi-component.  The tabulated relative potential
-Psi(r) = (rscale/mtot) int_r^rmax M(r')/r'^2 dr' is built from the summed
+The tabulated relative potential Psi(r) = (rscale/mtot) int_r^rmax M(r')/r'^2 dr' is built from the summed
 mass profile; each component's f(E) is then obtained from
 
-    f(E) = 1/(sqrt(8) pi^2) int_0^E (d^2 rho / dPsi^2) / sqrt(E - Psi) dPsi.
+    f(E) = 1/(sqrt(8) pi^2) int_0^E (d^2 rho / dPsi^2) / sqrt(E - Psi) dPsi,
+
+tabulated by default at E_i = Psi(r_i) for every radial node, which resolves cusps (see ``build_nbody``), and
+sampled with a rejection method that stays exact where f spans many decades (``_sample_s``).
 
 Quadratures that were Romberg/midpoint calls in Fortran are done exactly on the
 piecewise-linear / log-linear interpolants the Fortran integrands implied.

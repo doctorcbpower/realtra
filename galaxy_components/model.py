@@ -1,4 +1,4 @@
-"""Derive the halo/bulge/disc parameters from the namelist and build components."""
+"""Derive the halo/bulge/disc parameters from the parameter file and build the analytic components."""
 from dataclasses import dataclass, field
 
 import numpy as np
