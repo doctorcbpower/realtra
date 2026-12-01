@@ -7,12 +7,15 @@ Modules `nbody` (inversion and sampling) and `botbol` (analytic distribution fun
 ## Spherical components
 
 `galaxy-components nbody`. Spherical, multi-component halo and bulge models (`form_comp` = `"nfw"`, `"hernquist"` or `"burkert"`),
-each with a distribution function found by Eddington-type inversion in the potential of all components together. **A disc is not
-sampled.** By default it is not in the potential either, so the halo is in equilibrium only in isolation and is perturbed when a disc
+each with a distribution function found by Eddington-type inversion in the potential of all components together. This module does not
+sample a disc (see [stellar disc](stellar_disc.md) and [gas disc](gas_disc.md)). By default the disc is not in the potential either, so the halo is in equilibrium only in isolation and is perturbed when a disc
 is added; `halo_feels_disc` adds the disc's enclosed mass (its monopole) to the potential ([gas halo](gas_halo.md)), and
 [`halo_flatten`](#flattening-in-the-discs-potential-halo_flatten) lets the components respond to its shape. A halo that must
 keep a prescribed density or anisotropy in the disc's potential needs a made-to-measure or action-based code (GalIC, AGAMA).
 With `istaper` a component is truncated beyond `rtrunc_comp` × r200 by an exponential taper matched in value and slope.
+
+Components are written as GADGET types 1 (first, the halo), 3 (second, the bulge) and 4 (third); a fourth and fifth use
+types 5 and 2 only if there is no black hole and no stellar disc (`nbody.particle_types`).
 
 ## Flattening in the disc's potential (`halo_flatten`)
 

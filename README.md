@@ -2,13 +2,13 @@
 
 ![Realtra banner](./realtra_banner.jpg)
 
-Equilibrium initial conditions for galaxy simulations: a **gas disc**, a hot **gas halo** and spherical
+Equilibrium initial conditions for galaxy simulations: a **gas disc**, a hot **gas halo**, a **stellar disc** and
 **N-body halo/bulge** components, built consistently in one dark-matter potential, stitched together
 into one or more **systems** (e.g. for a merger), and optionally converted to an **AREPO** initial condition with a
 background grid. 
 
 **Scope.** The value of this package is in building **satellite galaxies** and other gas-rich systems: a small galaxy with its own
-gas disc, hot halo and N-body halo, compounded by pressure balance, placed on an orbit around a host, resolved where gas
+gas disc, hot halo, stellar disc and N-body halo, compounded by pressure balance, placed on an orbit around a host, resolved where gas
 overlaps, and written with an AREPO background grid. The N-body halo/bulge sampler is spherical (Eddington-type inversion,
 isotropic or anisotropic, or an analytic distribution function, optionally flattened approximately by a disc); it is there to be understood and to give a working default, not to
 compete with dedicated codes. For a host that needs a live halo responding properly to a disc (flattened, self-consistent,
@@ -19,9 +19,10 @@ Fortran codes it grew out of are kept in [`legacy/`](legacy/) (with their own RE
 
 ```
                  ┌─► disc    gas disc in hydrostatic equilibrium (analytic potential)  ┐
- params.toml ────┼─► halo    hot gas halo, hydrostatic in the same dark halo           ├─► system ─► merge ─► IC file
-                 └─► nbody   spherical halo and bulge particles                        ┘  (compounded)  (orbit, overlap,
-                                                                                                          background grid)
+                 ├─► halo    hot gas halo, hydrostatic in the same dark halo           │
+ params.toml ────┤                                                                     ├─► system ─► merge ─► IC file
+                 ├─► stars   warm stellar disc                                         │  (compounded)  (orbit, overlap,
+                 └─► nbody   halo and bulge particles                                  ┘                 background grid)
 ```
 
 ## Contents
@@ -35,7 +36,7 @@ Python ≥ 3.11. From a clone of this repository:
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[test]"        # numpy>=2, scipy>=1.12, h5py (+ pytest, f90nml); editable, so edits take effect
-pytest -q                       # 217 tests (one needs jupyter), ~3 min
+pytest -q                       # 233 tests (one needs jupyter), ~4 min
 galaxy-components --help        # console script (also: python -m galaxy_components ...)
 ```
 The only required dependencies are `numpy`, `scipy` and `h5py`; `f90nml` is optional and only needed to read legacy Fortran
@@ -107,9 +108,10 @@ The legacy Fortran programs in [`legacy/`](legacy/) still need the namelist form
 | `[bulge]` | `mbulge`, `fbulge` | Hernquist bulge mass and scale |
 | `[gas_disc]` | `temp`, `ndisc`, `sampling` | gas-disc temperature [K], particle count (0 = no gas disc), placement `"poisson"` (default) or `"sobol"` (quasi-random: about 3x less density shot noise, same distribution) |
 | `[gas_halo]` | `fbaryon`, `nhalo`, `rtrunc`, `form`, `v_radial` | baryon fraction, particles inside r200 (0 = no gas halo), sampling edge / r200 (set by `rtrunc_comp` when `istaper`), `"nfw"` or `"hernquist"` |
+| `[stellar_disc]` | `nstar`, `toomre_q`, `sigma_scale` | star particles (0 = none; needs `mstar` > 0 and `zdisc` > 0), stellar Toomre Q at R_d/2 (default 1.5), scale of σ_R ∝ exp(−R/(sigma_scale·R_d)) (default 2) ([stellar disc](docs/stellar_disc.md)) |
 | `[black_hole]` | `mbh` | central black-hole mass |
 | `[nbody]` | `ncomp`, `npart_comp`, `fmass_comp`, `form_comp`, `rscale_comp`, `rtrunc_comp`, `raniso_comp`, `beta_comp`, `istaper` | N-body components (`"nfw"`, `"hernquist"`, `"burkert"`, or a [`"botbol1"`–`"botbol3"`](docs/nbody.md#haloes-from-a-distribution-function-botbol1botbol3) halo on its own); lists are per component, at most 5; `raniso_comp`/`beta_comp` set the velocity anisotropy ([N-body](docs/nbody.md#velocity-anisotropy)) |
-| `[output]` | `disc_file`, `halo_file`, `nbody_file`, `snap_format` | output names; **only HDF5 (`snap_format = 3`) is written** |
+| `[output]` | `disc_file`, `halo_file`, `nbody_file`, `stars_file`, `snap_format` | output names; **only HDF5 (`snap_format = 3`) is written** |
 | `[model]` | `halo_type`, `galic`, `halo_core`, `halo_zero_edge`, `halo_feels_disc`, `halo_flatten`, `halo_flatten_lambda`, `nrbin`, `nzbin`, `log_zmin`, `log_zmax`, `snap_z` | options that replaced the Fortran `-D` compile flags, plus the newer ones |
 
 Parameters that the Fortran namelist carried but that nothing used or implemented (`sigma200`, `lambda_b`, `fdecay`, `glass_file`,
@@ -129,12 +131,16 @@ includes the disc's gravity), `halo_flatten` with `halo_flatten_lambda` (N-body 
 | command | builds | notable options |
 |---|---|---|
 | `disc` | gas disc (+ `vrot_components.txt`, `disc_parameters.txt`) | |
-| `nbody` | spherical N-body components (+ `distribution_function.txt`) | `--fix-legacy`, `--log-egrid` |
+| `stars` | stellar disc (+ `stellar_disc_parameters.txt`) | |
+| `nbody` | N-body components (+ `distribution_function.txt`) | `--fix-legacy`, `--log-egrid` |
 | `halo` | gas halo | `--halo-core F`, `--zero-edge`, `--legacy`, `--cold` |
-| `galaxy` / `system` | disc + gas halo + N-body in one file | all `halo` options, plus `--naive-merge`, `--no-nbody`, `--background-grid`, `--boxsize-factor`, `--nngb`, `--name` |
+| `galaxy` / `system` | gas disc + gas halo + stellar disc + N-body in one file | all `halo` options, plus `--naive-merge`, `--no-nbody`, `--background-grid`, `--boxsize-factor`, `--nngb`, `--name` |
 | `merge CONFIG.toml` | several systems stitched into one file | see [Merging](docs/merging.md) |
 | `check` | nothing: rotation curve, gas scale heights, vertical resolution | `--ndisc N` |
 | `add-gas` | an existing snapshot plus the gas disc, in one file | `--snapshot`, `--out`, `--ndisc`, `--sampling`, `--strict`, `--background-grid` |
+
+Particle types follow GalIC: 0 gas, 1 halo, **2 stellar disc, 3 bulge** (the second N-body component), 4 a third
+component, 5 black hole. Before the stellar disc was added, the second component was written as type 2.
 
 With `--background-grid`, `galaxy`, `merge` and `add-gas` also write the AREPO parameter suggestions to `<file>.arepo.json`.
 
@@ -143,6 +149,7 @@ With `--background-grid`, `galaxy`, `merge` and `add-gas` also write the AREPO p
 | page | contents |
 |---|---|
 | [Gas disc](docs/gas_disc.md) | vertical equilibrium, thick stellar disc, **resolution requirements**, particle placement |
+| [Stellar disc](docs/stellar_disc.md) | distribution function, thickness and Q, what has been tested |
 | [Hot gas halo](docs/gas_halo.md) | entropy core, edges, disc gravity, disc–halo pressure balance |
 | [N-body halo and bulge](docs/nbody.md) | inversion, flattening by the disc, anisotropy, cusps, `botbol` haloes |
 | [Merging and background grid](docs/merging.md) | merge files, gas interfaces, the AREPO grid |
@@ -161,6 +168,9 @@ With `--background-grid`, `galaxy`, `merge` and `add-gas` also write the AREPO p
   the `botbol` haloes are isotropic and stand alone.
 * In the GalIC workflow the gas disc is taken out of M200, so the model halo is lighter than GalIC's by the gas mass; a hot gas halo
   adds `fbaryon` × M200 on top of GalIC's total mass. The workflow has been run on a stand-in snapshot, not on GalIC output.
+* The sampled stellar disc is built in a rigid, axisymmetric potential and has been tested only there: its self-consistent
+  evolution, bars, spirals and stability are untested. It is least accurate near the centre, and a disc that is thick but has a
+  low Q does not hold its radial dispersion ([details](docs/stellar_disc.md)).
 * A 10⁴ K exponential disc inside a hot halo is pressure-confined at a few scale lengths ([table](docs/gas_halo.md)).
 * Systems are superposed, not re-equilibrated, apart from the gas pressure-balance rules.
 * Neither the output nor the cluster templates have been run through AREPO here; the AREPO parameter file in `hpc/` is a starting point.

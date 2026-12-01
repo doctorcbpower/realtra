@@ -121,7 +121,7 @@ def scaled_galaxy(src, dst, scale):
         sys.path.insert(0, str(HERE.parent))
         from galaxy_components.params import read_params, to_toml
     p = read_params(src)
-    p.ndisc, p.nhalo = int(p.ndisc * scale), int(p.nhalo * scale)
+    p.ndisc, p.nhalo, p.nstar = int(p.ndisc * scale), int(p.nhalo * scale), int(p.nstar * scale)
     p.npart_comp = [int(n * scale) for n in p.npart_comp]
     Path(dst).write_text(to_toml(p, header=f"{Path(src).name} with particle numbers x {scale:g}"))
 

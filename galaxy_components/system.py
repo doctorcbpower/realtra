@@ -6,8 +6,8 @@ A System is a dict of particle species in GADGET type numbering,
 
 with positions/velocities in the system's own frame (centre at the origin, at
 rest).  ``build_system`` assembles everything one parameter file describes --
-gas disc, gas halo (compounded by pressure balance, see ``compound``) and the
-spherical N-body components -- and ``read_system`` loads a system someone else
+gas disc, gas halo (compounded by pressure balance, see ``compound``), stellar disc and the
+N-body components -- and ``read_system`` loads a system someone else
 made (including files from the Fortran codes) so it can be stitched too.
 """
 from dataclasses import dataclass, field, replace
@@ -16,7 +16,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from . import compound, gas_disc, gas_halo, nbody
+from . import compound, gas_disc, gas_halo, nbody, stellar_disc
 from .model import build_model, full_disc
 from .params import Params, read_params
 
@@ -134,14 +134,20 @@ def build_system(params, name="system", seed=1, overrides=None, naive_merge=Fals
                           ug=np.concatenate([g[2] for g in gas_parts]),
                           mass=np.concatenate([g[3] for g in gas_parts]))
 
+    nb = None
     if nbody_components and p.ncomp > 0 and p.npart_comp[0] > 0:
+        types = nbody.particle_types(p)
         nb = nbody.build_nbody(p, verbose=False)
-        for i, c in enumerate(nbody.sample_nbody(p, nb, rng, verbose=False)):
-            species[i + 1] = dict(pos=c["pos"], vel=c["vel"], mass=c["mpart"])
+        for t, c in zip(types, nbody.sample_nbody(p, nb, rng, verbose=False)):
+            species[t] = dict(pos=c["pos"], vel=c["vel"], mass=c["mpart"])
+    if p.nstar > 0:
+        stars = stellar_disc.build_stellar_disc(p, model, nb=nb, verbose=verbose)
+        spos, svel, smp = stellar_disc.sample_stars(stars, p.nstar, rng)
+        species[2] = dict(pos=spos, vel=svel, mass=smp)
     if p.mbh > 0:
         species[5] = dict(pos=np.zeros((1, 3)), vel=np.zeros((1, 3)), mass=p.mbh)
     if not species:
-        raise ValueError(f"system {name!r} has no particles (check ndisc, nhalo, npart_comp)")
+        raise ValueError(f"system {name!r} has no particles (check ndisc, nhalo, npart_comp, nstar)")
     return System(name, species, meta)
 
 

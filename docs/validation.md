@@ -5,7 +5,7 @@
 ## Tests
 
 ```bash
-pytest -q              # everything, about 3 minutes
+pytest -q              # everything, about 4 minutes
 pytest -q -m smoke     # end-to-end runs of every command and example
 ```
 
@@ -15,6 +15,7 @@ pytest -q -m smoke     # end-to-end runs of every command and example
 | gas haloes | hydrostatic balance of every variant, in 2-D with a disc |
 | N-body | the distribution function against a run of the Fortran `mk_nbody_comps` (on its energy grid, < 1 %); β(r) measured from samples; the radial Jeans equation; the r_a → ∞ and β → 0, −½ limits; refusal of unrealisable models |
 | flattened N-body components | at λ = 0 the sampled shape against quadrature of the density in the full potential; unchanged particle numbers, masses and radial profile; no net rotation |
+| stellar disc | sampled Σ, σ_R and thickness against their targets; vertical balance against the force computed from the potentials; the in-plane virial theorem; particle types |
 | `botbol` haloes | the paper's closed-form density and slopes; self-consistency of the tables; equilibrium of samples |
 | background grid, orbit | conservation of mass, momentum and energy; Kepler energy and angular momentum |
 | GalIC workflow, cluster setup | snapshot checks on a stand-in snapshot; the rendered job scripts; the IC job run locally |

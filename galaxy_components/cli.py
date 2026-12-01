@@ -1,10 +1,10 @@
-"""Command-line entry points:  python -m galaxy_components {disc,nbody} parameters.txt"""
+"""Command-line entry points:  python -m galaxy_components {disc,stars,nbody,halo,galaxy} parameters.toml"""
 import argparse
 from pathlib import Path
 
 import numpy as np
 
-from . import backgroundgrid, compound, gas_disc, gas_halo, nbody
+from . import backgroundgrid, compound, gas_disc, gas_halo, nbody, stellar_disc
 from .constants import PI, GGDT
 from .io import write_hdf5
 from .model import build_model
@@ -53,6 +53,7 @@ def run_nbody(args):
     np.savetxt(out / "distribution_function.txt",
                np.column_stack((nb.etab, rscale0 ** 3 * nb.ftab.T)),
                header="Binding Energy E [g*mtot/rscale]  F(E)")
+    types = nbody.particle_types(p)
     rng = np.random.default_rng(args.seed)
     comps = nbody.sample_nbody(p, nb, rng)
     s = nbody.summarise(nb, comps)
@@ -60,10 +61,28 @@ def run_nbody(args):
     print("Centre of mass [kpc]:", s["com"], "\nCentre of mass velocity [km/s]:", s["vcom"])
     print("Velocity dispersion [km/s]:", s["sigma"], s["sigma_tot"])
     print("Radial velocity (dispersion) [km/s]:", s["vr"], s["sigma_r"])
-    species = {i + 1: dict(pos=c["pos"], vel=c["vel"], mass=c["mpart"]) for i, c in enumerate(comps)}
+    species = {t: dict(pos=c["pos"], vel=c["vel"], mass=c["mpart"]) for t, c in zip(types, comps)}
     if p.mbh > 0:
         species[5] = dict(pos=np.zeros((1, 3)), vel=np.zeros((1, 3)), mass=p.mbh)
     write_hdf5(out / output_name(p.nbody_file, p.snap_format), species)
+
+
+def run_stars(args):
+    """The stellar disc on its own (type 2), with its radial profiles."""
+    p = read_params(args.params)
+    if p.nstar <= 0:
+        raise ValueError("set nstar > 0 in [stellar_disc]")
+    disc = stellar_disc.build_stellar_disc(p)
+    pos, vel, mpart = stellar_disc.sample_stars(disc, p.nstar, np.random.default_rng(args.seed))
+    out = Path(args.outdir)
+    out.mkdir(parents=True, exist_ok=True)
+    r = disc.rd * np.geomspace(0.05, 10.0, 80)
+    np.savetxt(out / "stellar_disc_parameters.txt",
+               np.column_stack((r, disc.surface_density(r), disc.vc(r), disc.at(disc.kappa, r), disc.sigma_r(r),
+                                disc.sigma_z(r), disc.toomre(r))),
+               header="Radius[kpc] Sigma[1e10Msol/kpc^2] Vc(height-averaged)[km/s] kappa[km/s/kpc] sigma_R[km/s] "
+                      "sigma_z[km/s] Q")
+    write_hdf5(out / output_name(p.stars_file, p.snap_format), {2: dict(pos=pos, vel=vel, mass=mpart)})
 
 
 def _core(p, args):
@@ -179,8 +198,8 @@ def main(argv=None):
     mp.add_argument("--outdir", default=".")
     mp.add_argument("--seed", type=int, default=None)
     mp.set_defaults(fn=run_merge)
-    for name, fn in (("disc", run_disc), ("nbody", run_nbody), ("halo", run_halo), ("galaxy", run_galaxy),
-                     ("system", run_system)):
+    for name, fn in (("disc", run_disc), ("stars", run_stars), ("nbody", run_nbody), ("halo", run_halo),
+                     ("galaxy", run_galaxy), ("system", run_system)):
         sp = sub.add_parser(name)
         sp.add_argument("params")
         sp.add_argument("--outdir", default=".")

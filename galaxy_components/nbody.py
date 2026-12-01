@@ -1,7 +1,7 @@
 """Equilibrium spherical N-body components (port and extension of mk_nbody_comps.f90).
 
 Spherical, multi-component, isotropic or anisotropic.  By default the potential is that of the N-body
-components themselves: a stellar or gas disc is not sampled and its gravity is not included, so the result
+components themselves: a stellar or gas disc is not sampled here and its gravity is not included, so the result
 is exact in isolation and only approximate once a disc is added (``halo_feels_disc`` adds the disc's
 enclosed mass, its monopole; ``halo_flatten`` then flattens the components in the rest of the disc's
 potential, see the ``flatten`` module).  Haloes defined directly by a distribution function (``form_comp``
@@ -658,6 +658,18 @@ def sample_nbody(p: Params, nb: NBodyModel, rng, verbose=True):
                     "mpart": mparts[i], "radius": radius})
         log(f"component {i + 1}: {counts[i]} particles of mass {mparts[i]:.4e}")
     return out
+
+
+def particle_types(p: Params):
+    """GADGET particle type of each N-body component, following GalIC: 1 halo, 3 bulge, 4 stars of a third component.
+
+    Type 2 is the stellar disc and type 5 a black hole; a fourth and fifth component use them only if they are free.
+    """
+    free = [1, 3, 4] + ([5] if p.mbh <= 0 else []) + ([2] if p.nstar <= 0 else [])
+    if p.ncomp > len(free):
+        raise ValueError(f"ncomp = {p.ncomp}: only {len(free)} particle types are free for N-body components "
+                         "(type 2 is the stellar disc, type 5 the black hole)")
+    return free[:p.ncomp]
 
 
 def summarise(nb, comps):

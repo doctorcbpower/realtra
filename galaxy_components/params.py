@@ -51,6 +51,10 @@ class Params:
     temp: float = 1e4
     ndisc: int = 0
     sampling: str = "poisson"  # gas-disc particle placement: 'poisson' or 'sobol' (scrambled quasi-random, less shot noise)
+    # [stellar_disc]  (Python only; the stars are the fraction mstar of the disc, with thickness zdisc)
+    nstar: int = 0            # star particles (0 = no sampled stellar disc)
+    toomre_q: float = 1.5     # stellar Toomre Q at Rd / 2
+    sigma_scale: float = 2.0  # sigma_R falls as exp(-R / (sigma_scale * Rd))
     # [gas_halo]
     fbaryon: float = 0.16
     nhalo: int = 0
@@ -73,6 +77,7 @@ class Params:
     disc_file: str = "gas_disc"
     halo_file: str = "gas_halo"
     nbody_file: str = "nbody"
+    stars_file: str = "stellar_disc"
     snap_format: int = 3
     # [model]  (Python only; replaces the Fortran -D flags)
     halo_type: str = "hernquist"  # 'hernquist' | 'nfw' | 'logarithmic'
@@ -96,11 +101,12 @@ GROUP_FIELDS = {
     "disc": ("mdisc", "sigma0", "fdisc", "mstar", "fhole", "fdref", "zdisc"),
     "bulge": ("mbulge", "fbulge"),
     "gas_disc": ("temp", "ndisc", "sampling"),
+    "stellar_disc": ("nstar", "toomre_q", "sigma_scale"),
     "gas_halo": ("fbaryon", "nhalo", "v_radial", "rtrunc", "form"),
     "black_hole": ("mbh",),
     "nbody": ("ncomp", "npart_comp", "fmass_comp", "rscale_comp", "raniso_comp", "beta_comp",
               "rtrunc_comp", "form_comp", "istaper"),
-    "output": ("disc_file", "halo_file", "nbody_file", "snap_format"),
+    "output": ("disc_file", "halo_file", "nbody_file", "stars_file", "snap_format"),
     "model": ("halo_type", "galic", "halo_zero_edge", "halo_core", "halo_feels_disc", "halo_flatten",
               "halo_flatten_lambda",
               "nrbin", "nzbin", "log_zmin", "log_zmax", "snap_z"),

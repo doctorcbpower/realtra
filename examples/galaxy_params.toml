@@ -28,6 +28,11 @@ nhalo = 20000             # gas particles inside r200 (0 = no gas halo)
 # rtrunc                 # gas edge: with istaper it is set by rtrunc_comp (below), so leave unset
 form = "hernquist"        # dark halo the gas sits in: "nfw" or "hernquist"
 
+# [stellar_disc]          # sampled stars (the fraction mstar of the disc); needs zdisc > 0 above
+# nstar = 100000
+# toomre_q = 1.5          # stellar Toomre Q at Rd / 2
+# sigma_scale = 2.0       # sigma_R falls as exp(-R / (sigma_scale * Rd))
+
 [black_hole]
 mbh = 0.0                 # central black-hole mass [1e10 Msol]; 0 = none
 

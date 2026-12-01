@@ -38,7 +38,8 @@ merge.write_merged("merger.hdf5", species, box)
 | `model` | `build_model(params)` – derived radii/masses and the background components; `full_disc` – the disc the halo feels |
 | `gas_disc` | `build_gas_disc`, `solve_rings` (any Φ), `sample_particles`, `resolution` |
 | `gas_halo` | `build_gas_halo`, `add_entropy_core(..., zero_edge=)`, `sample_gas_halo` |
-| `nbody` | `build_nbody`, `sample_nbody` |
+| `nbody` | `build_nbody`, `sample_nbody`, `particle_types` |
+| `stellar_disc` | `build_stellar_disc`, `sample_stars`; the `StellarDisc` gives `vc`, `sigma_r`, `sigma_z`, `toomre` |
 | `flatten` | N-body components in the disc's non-spherical potential: `Flattening.weights`, `solve`, `sample` |
 | `botbol` | haloes defined by their distribution function: `Solution`, `lowered`, `density`, `shape` |
 | `compound` | `truncate_disc`, `excise_halo` (disc ↔ halo pressure balance) |

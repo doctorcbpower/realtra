@@ -42,6 +42,9 @@ reduce_stellar_mass = { type = 2, fraction = 0.5 }   #   reduce_stellar_mass,
 excise_types = [3]                                   #   excise_types
 ```
 
+Systems keep their particle types when stitched. Type 2 is the stellar disc and type 3 the bulge, so when a `type_map`
+moves a halo, as above, choose a type that no other system uses for something else.
+
 **Gas interfaces between systems.** Where the gas of two systems overlaps, `merge` applies a pairwise pressure-balance rule in the
 spirit of Donnert (2013), who resamples the overlapping gas rather than adding it: each gas particle's pressure
 P = (γ−1)ρu is estimated from its `k` nearest neighbours, and a particle is removed if any other system's gas would have a higher
